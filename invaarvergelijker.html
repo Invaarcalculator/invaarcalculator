@@ -2280,7 +2280,7 @@ const FONDSCONFIGURATIE_SSPF = {
         pi: 0,
         omega: 120,
         spreidingN: 1000,
-        ijkfactorOverschot: 1.1357,
+        ijkfactorOverschot: 1.1161,
         kostenOpslagPct: null,
         uitvoeringskostenJaarlijks: null,
         compensatieMu: 55,
@@ -2430,6 +2430,10 @@ function valideerInvoerV4(invoer, config) {
     }
     if (invoer.aowCompensatie && !positief(invoer.aowCompensatie.brutoJaar))
         f('aowCompensatie.brutoJaar', 'ONGELDIGE_AOW_COMPENSATIE');
+    const aowDeel = partner?.aowDeel;
+    if (aowDeel !== null && aowDeel !== undefined &&
+        !(Number.isFinite(aowDeel) && aowDeel >= 0 && aowDeel < 1))
+        f('partner.aowDeel', 'ONGELDIG_AOWDEEL_PARTNER');
     const aowPartner = invoer.aowCompensatie?.partnerBrutoJaar;
     if (aowPartner !== null && aowPartner !== undefined) {
         if (!positief(aowPartner))
@@ -2508,6 +2512,8 @@ function bereidVoorV4(invoer, config) {
         pen_aowc: invoer.aowCompensatie ? invoer.aowCompensatie.brutoJaar : 0,
         ...(invoer.aowCompensatie && partner && positief(invoer.aowCompensatie.partnerBrutoJaar)
             ? { y0_aowc: invoer.aowCompensatie.partnerBrutoJaar } : {}),
+        ...(partner && typeof partner.aowDeel === 'number' && partner.aowDeel > 0
+            ? { aowDeelPartner: partner.aowDeel } : {}),
         netto_invulwaarde: invoer.route === 'netto' ? invoer.pensioen.nettoMaand : null,
     };
     const parametersM1 = {
@@ -2739,11 +2745,33 @@ function berekenResultaatProjectieV4(i, p) {
         }
         if (!(capital > 0) || !finite(capital, ppk))
             return { ok: false, code: 'INVALID_CALCULATION' };
-        const ratio = ppk / capital;
+        let ratio = ppk / capital;
         const ratioOP = indexatieUitkomst ? 1 + indexatieUitkomst.al * indexatieUitkomst.vo
             : m1.KV_OP > 0 ? projected.ppk_OP / m1.KV_OP : ratio;
-        const ratioNP = indexatieUitkomst ? (m1.KV_NP > 0 ? 1 + indexatieUitkomst.al * indexatieUitkomst.vn : ratioOP)
+        let ratioNP = indexatieUitkomst ? (m1.KV_NP > 0 ? 1 + indexatieUitkomst.al * indexatieUitkomst.vn : ratioOP)
             : m1.KV_NP > 0 ? projected.ppk_NP / m1.KV_NP : ratioOP;
+        const aDeel = Number(i.deelnemer.aowDeelPartner ?? 0);
+        let aowDeelPartner = null;
+        if (aDeel > 0 && aDeel < 1 && m1.KV_NP > 0) {
+            const kvnp = (pi) => p.m1(i.deelnemer, { ...i.m1, pi }, { spreidingN: i.m2.spreidingN }).KV_NP;
+            const k0 = kvnp(0), vf = (x) => kvnp(x) / k0 - 1, basis = ratioNP - 1;
+            let lo = -0.05, hi = 0.15;
+            for (let n = 0; n < 48; n++) {
+                const mid = (lo + hi) / 2;
+                if (vf(mid) < basis)
+                    lo = mid;
+                else
+                    hi = mid;
+            }
+            const ieq = (lo + hi) / 2, u = vf(ieq + i.extraIndexatieAow);
+            if (!finite(ieq, u))
+                return { ok: false, code: 'INVALID_CALCULATION' };
+            const extraKapitaal = m1.KV_NP * aDeel * (u - basis);
+            ppk += extraKapitaal;
+            ratio = ppk / capital;
+            ratioNP = (1 - aDeel) * ratioNP + aDeel * (1 + u);
+            aowDeelPartner = { deel: aDeel, basis, indexatie: ieq, extraIndexatie: i.extraIndexatieAow, verhoging: u, extraKapitaal };
+        }
         const orig = i.deelnemer.pen;
         const now = i.route === 'netto'
             ? { maand: i.pensioenNettoMaand, jaar: i.pensioenNettoMaand * 12 }
@@ -2787,7 +2815,7 @@ function berekenResultaatProjectieV4(i, p) {
         return { ok: true, result: { sourceRevision: i.sourceRevision, modelFingerprint: i.modelFingerprint,
                 source: 'typed-m1-m2-v3570', model: i.methode, eenheid: i.route === 'netto' ? 'netto' : 'bruto',
                 dekkingsgraad: i.scenario.dekkingsgraad, kapitaalwaarde: capital,
-                pensioenkapitaalNaInvaren: ppk, verhouding: ratio, verhoudingOP: ratioOP, verhoudingNP: ratioNP, ouderdomspensioen,
+                pensioenkapitaalNaInvaren: ppk, verhouding: ratio, verhoudingOP: ratioOP, verhoudingNP: ratioNP, aowDeelPartner, ouderdomspensioen,
                 aowCompensatie: aowBedragen, ...(aowPartnerBedragen ? { aowCompensatiePartner: aowPartnerBedragen } : {}), totaal: total, m1, m2: baseM2, m2Scenario: projected, indexatieUitkomst, aowUitkomst: aow } };
     }
     catch {
@@ -3141,7 +3169,9 @@ function rapportWeergaveV4(s) {
     const opKV = h.m1.KV_OP, npKV = h.m1.KV_NP;
     const isPartner = c.partner && finite(c.brutoPartnerJaar);
     const pp = h.pensioenkapitaalNaInvaren, kv = h.kapitaalwaarde;
-    const buff = pp - kv;
+    const pa = h.aowDeelPartner ?? null, extraPA = pa ? pa.extraKapitaal : 0;
+    const paHint = pa ? `onvoorwaardelijk, over ${pct(pa.deel, 1)} van uw partnerpensioen: ${pct(pa.indexatie, 2)} + ${pct(pa.extraIndexatie)} = ${pct(pa.indexatie + pa.extraIndexatie, 2)} per jaar` : '';
+    const buff = pp - kv - extraPA;
     const one = (v) => [eur(v)];
     const cap = (label, value, hint, total = false) => { kapitalen.push({ label, values: one(value), hint, total }); };
     const extra = (label, value) => { kapitalen.push({ label, values: one(value), sub: true }); };
@@ -3174,6 +3204,8 @@ function rapportWeergaveV4(s) {
             extra('waarvan voor partnerpensioen', h.m2Scenario.ppk_NP - npKV);
         }
     }
+    if (pa)
+        cap('Bij: extra verhoging AOW-deel partnerpensioen', extraPA, paHint);
     cap('Kapitaalwaarde na invaren', pp, undefined, true);
     kapitalen.push({ label: 'Verhoging', values: [signedPct(pp / kv - 1)] });
     let capitalBlok = null;
@@ -3207,6 +3239,8 @@ function rapportWeergaveV4(s) {
             aowRow('waarvan voor ouderdomspensioen', eur(opBuffer), '', '');
             aowRow('waarvan voor partnerpensioen', eur(npBuffer), '', '');
         }
+        if (pa)
+            aowRow('Bij: extra verhoging AOW-deel partnerpensioen', eur(extraPA), null, eur(extraPA), paHint);
         aowRow('Kapitaalwaarde na invaren', eur(pp), eur(aow.ppk), eur(pp + aow.ppk), undefined, true);
         aowRow('Verhoging', signedPct(pp / kv - 1), signedPct(aow.up), signedPct((pp + aow.ppk) / minOrig - 1));
         capitalBlok = multiTable(['', 'UPO 1', 'UPO 2', 'Totaal'], opRows);
@@ -3592,6 +3626,7 @@ function maakRekenkernV4(motoren) {
                     tussenresultaten: {
                         m1: hoofd.m1, m2: hoofd.m2, m2Scenario: hoofd.m2Scenario,
                         indexatieUitkomst: hoofd.indexatieUitkomst, aowUitkomst: hoofd.aowUitkomst,
+                        aowDeelPartner: hoofd.aowDeelPartner,
                     },
                 };
             }
@@ -5161,6 +5196,8 @@ var InvaarRente = (function () {
     ONGELDIGE_AOW_COMPENSATIE: T_AOW,
     MISSING_AOW_PARTNER_COMPENSATION: T_AOW_PARTNER,
     ONGELDIGE_AOW_PARTNERCOMPENSATIE: T_AOW_PARTNER,
+    ONGELDIG_AOWDEEL_PARTNER: 'Vul bij het AOW-deel van het partnerpensioen een percentage ' +
+      'van 0 tot 100 in.',
     AOW_PARTNERCOMPENSATIE_ZONDER_PARTNER: T_AOW_PARTNER,
     NETTO_ZONDER_HOOGLAAG: T_HOOGLAAG_BRUTO,
     GEEN_RENTE_VOOR_LEEFTIJD: 'Voor deze leeftijd kan de calculator niet rekenen. ' +
@@ -5325,7 +5362,7 @@ var InvaarRente = (function () {
        eigen reeks met eigen grenzen, los van die van het ouderdomspensioen.
        De leeftijd is daar die van de PARTNER, zoals op het UPO. */
     upo: [{bruto: null, np: null, laag: null, treden: [], npTreden: []}],
-    dgKeuze: '140',
+    dgKeuze: K.dekkingsgraadSleutelV4(1.398),
     resultaat: null,
     resultaatRevisie: null,
     fouten: [],
@@ -5347,7 +5384,9 @@ var InvaarRente = (function () {
        standaard 140% (besluit 26-11-2026). Hij blijft hier staan, in
        `v.brief.dg`, omdat de rest van dit bestand hem daar leest. */
     brief: {
-      dg: '140'
+      /* 139,8%: de dekkingsgraad van SSPF eind juli 2026, de peildatum van de
+         brief (opdrachtgever, 28-11-2026). Tot die dag 140%. */
+      dg: '139,8'
     },
     /* De stand van de RTS van DNB (een peildatum, "2026-07-31"). Vooraf de
        peildatum van de rekenmodule, 31 juli 2026, zoals in InvaarRentes; dat
@@ -6026,6 +6065,35 @@ var InvaarRente = (function () {
    */
   function alleenAow() { return v.aantalUpo === 0; }
 
+  /**
+   * Het AOW-deel van het partnerpensioen als fractie, gewogen naar het
+   * partnerpensioen per brief; `null` als er geen is, `NaN` als een veld geen
+   * percentage van 0 tot 100 is (de kern meldt dat dan). Alleen met een
+   * AOW-compensatie: zonder staat het veld niet op het scherm.
+   */
+  /** Het AOW-deel van brief `n` als fractie; leeg 0, ongeldig `NaN`. */
+  function aowPctBrief(n) {
+    var r = v.upo[n] || {};
+    var ruw = String(r.npAowRuw || '').replace(/[^0-9.,]/g, '').replace(',', '.').trim();
+    if (ruw === '') return 0;
+    var p = Number(ruw);
+    return isFinite(p) && p >= 0 && p < 100 ? p / 100 : NaN;
+  }
+
+  function aowDeelPartner() {
+    if (!v.aowAan || alleenAow()) return null;
+    var deel = 0, fout = false;
+    for (var n = 0; n < v.aantalUpo; n++) {
+      var a = aowPctBrief(n), np = (v.upo[n] || {}).np;
+      if (isNaN(a)) { fout = true; continue; }
+      if (a > 0 && isFinite(np) && np > 0) deel += np * a;
+    }
+    if (fout) return NaN;
+    var totaal = 0;
+    for (var m = 0; m < v.aantalUpo; m++) if (v.upo[m] && isFinite(v.upo[m].np) && v.upo[m].np > 0) totaal += v.upo[m].np;
+    return deel > 0 && totaal > 0 ? deel / totaal : null;
+  }
+
 
   /** De kapitaalwaarde en het kapitaal na invaren van het pensioen zelf; 0 bij alleen AOW. */
   function kvPensioen(sc) { return alleenAow() ? 0 : sc.kapitaalwaarde; }
@@ -6160,9 +6228,19 @@ var InvaarRente = (function () {
        partnerpensioen; dat deel gaat in werkelijkheid pas in als de partner
        65 is. Bij een partner die dat al is, scheelt het niets. */
     if (aowHint) {
+      /* Het veld voor het AOW-deel (28-11-2026, opdrachtgever: "de split
+         regulier en aow in % termen"). Leeg is 0%. Label en hint: tekst van
+         de bouwer. */
       uit += '<p class="hint" id="hint-np-aow-' + n + '">Hoort bij uw partnerpensioen ook een deel ' +
-        'AOW-compensatie niet verzekerde jaren voor uw partner? Tel dat mee in dit bedrag. ' +
-        'Uw eigen AOW-compensatiepensioen heeft geen partnerpensioen.</p>';
+        'AOW-compensatie niet verzekerde jaren voor uw partner? Tel dat mee in dit bedrag en ' +
+        'vul hieronder in welk deel het is. Uw eigen AOW-compensatiepensioen heeft geen ' +
+        'partnerpensioen.</p>' +
+        veld('<label for="in-upo-' + n + '-npaow">Waarvan AOW-compensatie ' +
+          'voor uw partner</label><span class="geld-wrap">' +
+          '<span class="geld-teken" id="in-upo-' + n + '-npaow-eenheid">%</span>' +
+          '<input type="text" id="in-upo-' + n + '-npaow" data-upo="' + n + '" data-soort="npaow" ' +
+          'inputmode="decimal" autocomplete="off" aria-describedby="in-upo-' + n + '-npaow-eenheid" ' +
+          'value="' + esc(r.npAowRuw || '') + '"></span>');
     }
     if (!netto) {
       var vol = treden.length + 1 >= MAX_TREDEN_SCHERM;
@@ -6517,11 +6595,13 @@ var InvaarRente = (function () {
       : 'Hiermee wordt de bufferverdeling berekend: hoe groot de te verdelen ' +
         'buffer is, en welk deel daarvan naar u gaat.';
     /* DE DEKKINGSGRAAD STAAT NIET IN DE BRIEF (26-11-2026). Het veld staat
-       vooraf op 140% en is te veranderen. De hint is de zin uit de brief zelf
+       vooraf op 139,8% (sinds 28-11-2026; daarvoor 140%) en is te veranderen.
+       "de dekkingsgraad van eind juli 2026" is tekst van de bouwer. De hint is de zin uit de brief zelf
        over de definitieve berekening, in eigen woorden. */
     return '<h2 id="staptitel" tabindex="-1">De dekkingsgraad en de RTS</h2>' +
       '<p class="kaart-intro">Uw brief noemt geen dekkingsgraad. De calculator rekent ' +
-      'vooraf met 140%; u kunt een andere dekkingsgraad invullen. ' + dgUitleg + ' Dit heeft ' +
+      'vooraf met 139,8%, de dekkingsgraad van eind juli 2026; u kunt een andere ' +
+      'dekkingsgraad invullen. ' + dgUitleg + ' Dit heeft ' +
       'invloed op uw ' +
       'pensioenkapitaal en uw pensioen na het invaren.</p>' +
       foutenBlok() +
@@ -6706,8 +6786,22 @@ var InvaarRente = (function () {
     var kapRegulier = sc ? sc.pensioenkapitaalNaInvaren : null;
 
     var p = {};
+    /* HET AOW-DEEL PER BRIEF (28-11-2026). De kern krijgt één gewogen
+       AOW-deel voor alle partnerpensioenen samen; het totaal klopt daarmee.
+       Maar alleen de brief met het AOW-deel krijgt de extra verhoging. Het
+       partnerpensioen wordt daarom verdeeld naar het bedrag maal de eigen
+       factor van die brief: (1 - deel) x gewoon + deel x AOW-deel. */
+    var pa = sc ? sc.tussenresultaten.aowDeelPartner : null;
+    var npFactor = function (n) {
+      var a = pa ? aowPctBrief(n) : 0;
+      return a > 0 ? (1 - a) * (1 + pa.basis) + a * (1 + pa.verhoging) : 1 + (pa ? pa.basis : 0);
+    };
     ['bruto', 'np', 'laag', 'npLaag'].forEach(function (soort) {
-      p[soort] = verdeelOverUpo(d[soort], nuDeel(soort));
+      var delen = nuDeel(soort);
+      if (pa && (soort === 'np' || soort === 'npLaag')) {
+        delen = delen.map(function (w, n) { return w === null || w === undefined ? w : w * npFactor(n); });
+      }
+      p[soort] = verdeelOverUpo(d[soort], delen);
     });
 
     var regels = '';
@@ -6951,6 +7045,12 @@ var InvaarRente = (function () {
     var status = ctrl.status();
     var invoer = K.invoerUitBesturingV4(status);
     if (!invoer) { v.fouten = ['MISSING_ROUTE']; return false; }
+    /* Het AOW-deel van het partnerpensioen (28-11-2026) staat niet in de
+       besturing; het gaat hier rechtstreeks mee naar de kern. */
+    var aDeel = aowDeelPartner();
+    if (aDeel !== null && invoer.partner) {
+      invoer = Object.assign({}, invoer, {partner: Object.assign({}, invoer.partner, {aowDeel: aDeel})});
+    }
 
     var dg = briefDg();
     /* Of deze dekkingsgraad in de staffel valt, beslist de kern, niet dit
@@ -8285,8 +8385,16 @@ var InvaarRente = (function () {
    * na invaren en dezelfde verhouding als één opgeteld bedrag.
    */
   function upoVeldGewijzigd(n, soort, ruw) {
-    var waarde = naarGetal(ruw);
     var r = upoRegel(n);
+    /* Het AOW-deel is een percentage met een decimaalkomma, geen bedrag: het
+       gaat niet door `naarGetal()`, dat een punt of komma als duizendtal
+       leest. De ruwe tekst blijft staan voor het scherm. */
+    if (soort === 'npaow') {
+      r.npAowRuw = ruw;
+      upoNaarKern();
+      return;
+    }
+    var waarde = naarGetal(ruw);
     /* Een tredenbedrag staat in de lijst, niet als veld op de regel. De naam
        draagt de index mee, zodat er één handlerpad is voor alle bedragen van
        een UPO in plaats van een tweede naast dit. */
