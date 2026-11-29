@@ -2687,13 +2687,60 @@ function berekenAowCompensatieV353(invoer, deps) {
         ...(metPartner ? { penPartner: yA, KV_OP: R.KV_OP, KV_NP: R.KV_NP } : {}),
     };
 }
-Object.assign(__REG__, {aandeelVerwachteIndexatie, berekenIndexatieMethodeV353, berekenAowCompensatieV353});
+function aowcIndexatieFunctieV353(d, q, spreidingN, deps) {
+    if (!d.heeftAowc || !((d.pen_aowc ?? 0) > 0))
+        return null;
+    const yA = d.heeftPartner && typeof d.x_partner === 'number' && (d.y0_aowc ?? 0) > 0
+        ? d.y0_aowc : 0;
+    const metPartner = yA > 0;
+    if (metPartner && !deps.partnerAnnuiteit)
+        return null;
+    const partnerUitgesteld = metPartner && d.x_partner < AOWC_INGANGSLEEFTIJD_V4;
+    const D = {
+        ...d, pen: d.pen_aowc, heeftPartner: metPartner,
+        x_partner: metPartner ? d.x_partner : null,
+        y0: metPartner ? (partnerUitgesteld ? 0 : yA) : null,
+        hooglaagActief: false, pen_laag: null, x_knip: null, profiel: undefined,
+        profielNp: partnerUitgesteld ? [{ tot: AOWC_INGANGSLEEFTIJD_V4, bedrag: 0 }, { bedrag: yA }] : undefined,
+    };
+    const fAnn = {
+        m: q.m, pi: 0, f: q.ervaringsSterfte, omega: q.omega, data: deps.sterfteData(),
+    };
+    const levenslang = (pi) => deps.annuiteit(D.x0, q.r, q.t0, D.g, { ...fAnn, pi });
+    const vanafIngang = (pi) => D.x0 >= AOWC_INGANGSLEEFTIJD_V4
+        ? levenslang(pi)
+        : levenslang(pi) - deps.tijdelijkeAnnuiteit(D.x0, AOWC_INGANGSLEEFTIJD_V4, q.r, q.t0, D.g, { ...fAnn, pi });
+    const a0 = vanafIngang(0);
+    if (!(Number.isFinite(a0) && a0 > 0))
+        return null;
+    if (!metPartner)
+        return (indexatie) => vanafIngang(indexatie) / a0 - 1;
+    const R0 = deps.berekenM1(D, q, { spreidingN });
+    const noemer = levenslang(0);
+    const uitstelFactor = noemer > 0 ? a0 / noemer : 1;
+    const kvOp = R0.KV_OP * uitstelFactor, kv = kvOp + R0.KV_NP;
+    const gP = (d.g_y ?? D.g);
+    const partnerVanaf = (pi) => {
+        const o = { ...fAnn, pi };
+        const heel = deps.partnerAnnuiteit(D.x0, d.x_partner, null, q.r, q.t0, D.g, gP, o);
+        return partnerUitgesteld
+            ? heel - deps.partnerAnnuiteit(D.x0, d.x_partner, AOWC_INGANGSLEEFTIJD_V4, q.r, q.t0, D.g, gP, o)
+            : heel;
+    };
+    const p0 = partnerVanaf(0);
+    if (!(Number.isFinite(p0) && p0 > 0 && kv > 0))
+        return null;
+    const wOp = kvOp / kv, wNp = R0.KV_NP / kv;
+    return (indexatie) => wOp * (vanafIngang(indexatie) / a0) + wNp * (partnerVanaf(indexatie) / p0) - 1;
+}
+Object.assign(__REG__, {aandeelVerwachteIndexatie, berekenIndexatieMethodeV353, berekenAowCompensatieV353, aowcIndexatieFunctieV353});
 })();
 
 /* ======== phase5/resultaat-keten.v4.ts ======== */
 (function(){
 const berekenIndexatieMethodeV353 = __REG__.berekenIndexatieMethodeV353;
 const berekenAowCompensatieV353 = __REG__.berekenAowCompensatieV353;
+const aowcIndexatieFunctieV353 = __REG__.aowcIndexatieFunctieV353;
 const finite = (...xs) => xs.every(Number.isFinite);
 const round2 = (x) => Math.round(x * 100) / 100;
 const values = (a, b) => ({
@@ -2707,6 +2754,18 @@ function validate(i) {
         i.scenario.bijstort >= 0 && i.scenario.reedsVerwerkteBijstort >= 0 &&
         (i.route !== 'netto' || i.pensioenNettoMaand !== null && Number.isFinite(i.pensioenNettoMaand) && i.pensioenNettoMaand > 0) &&
         (i.aowCompensatieJaar === null || Number.isFinite(i.aowCompensatieJaar) && i.aowCompensatieJaar > 0);
+}
+function adapters(i) {
+    const adaptD = (d) => ({ ...i.deelnemer,
+        x0: d.x0, pen: d.pen, g: d.g, heeftPartner: d.heeftPartner,
+        x_partner: d.x_partner ?? null, y0: d.y0 ?? null,
+        hooglaagActief: d.hooglaagActief ?? false, pen_laag: d.pen_laag ?? null,
+        x_knip: d.x_knip ?? null,
+        profiel: d.profiel,
+        profielNp: d.profielNp });
+    const adaptM1 = (q) => ({ ...i.m1, ...q, ervaringsSterfte: i.m1.ervaringsSterfte, m: i.m1.m });
+    const adaptM2 = (q) => ({ ...i.m2, ...q });
+    return { adaptD, adaptM1, adaptM2 };
 }
 function berekenResultaatProjectieV4(i, p) {
     if (!validate(i))
@@ -2726,15 +2785,7 @@ function berekenResultaatProjectieV4(i, p) {
         const projected = p.m2(i.deelnemer, k, params);
         let capital = m1.KV, ppk = projected.ppkTotal;
         let indexatieUitkomst = null;
-        const adaptD = (d) => ({ ...i.deelnemer,
-            x0: d.x0, pen: d.pen, g: d.g, heeftPartner: d.heeftPartner,
-            x_partner: d.x_partner ?? null, y0: d.y0 ?? null,
-            hooglaagActief: d.hooglaagActief ?? false, pen_laag: d.pen_laag ?? null,
-            x_knip: d.x_knip ?? null,
-            profiel: d.profiel,
-            profielNp: d.profielNp });
-        const adaptM1 = (q) => ({ ...i.m1, ...q, ervaringsSterfte: i.m1.ervaringsSterfte, m: i.m1.m });
-        const adaptM2 = (q) => ({ ...i.m2, ...q });
+        const { adaptD, adaptM1, adaptM2 } = adapters(i);
         if (i.methode === 'sspf') {
             const index = berekenIndexatieMethodeV353({ deelnemer: { ...i.deelnemer },
                 m1Parameters: { ...i.m1 }, dekkingsgraad: i.scenario.dekkingsgraad,
@@ -2822,7 +2873,70 @@ function berekenResultaatProjectieV4(i, p) {
         return { ok: false, code: 'INVALID_CALCULATION' };
     }
 }
-Object.assign(__REG__, {berekenResultaatProjectieV4});
+function indexatieVoorVerhogingV4(i, p, verhoging) {
+    const LO = -0.05, HI = 0.15, MAX = 40, G = 1e-6;
+    const op = (x) => Math.round(x / G) * G;
+    const los = (vf, doel) => {
+        if (doel === null || doel === undefined || !Number.isFinite(doel))
+            return null;
+        let a = LO, b = HI, fa = vf(a) - doel, fb = vf(b) - doel;
+        if (!finite(fa, fb) || fa > 0 || fb < 0)
+            return null;
+        let kant = 0;
+        for (let n = 0; n < MAX && b - a > G * 1.5; n++) {
+            let c = op(fb === fa ? (a + b) / 2 : b - fb * (b - a) / (fb - fa));
+            if (c <= a || c >= b)
+                c = op((a + b) / 2);
+            if (c <= a || c >= b)
+                break;
+            const fc = vf(c) - doel;
+            if (!finite(fc))
+                return null;
+            if (fc === 0)
+                return c;
+            if (fc < 0) {
+                a = c;
+                fa = fc;
+                if (kant === -1)
+                    fb /= 2;
+                kant = -1;
+            }
+            else {
+                b = c;
+                fb = fc;
+                if (kant === 1)
+                    fa /= 2;
+                kant = 1;
+            }
+        }
+        return fb === fa ? (a + b) / 2 : a - fa * (b - a) / (fb - fa);
+    };
+    const cache = new Map();
+    const kv = (pi) => { let r = cache.get(pi); if (!r) {
+        r = p.m1(i.deelnemer, { ...i.m1, pi });
+        cache.set(pi, r);
+    } return r; };
+    const k0 = kv(0);
+    const pensioen = k0.KV_OP > 0 ? los(x => kv(x).KV_OP / k0.KV_OP - 1, verhoging.pensioen) : null;
+    const partnerpensioen = k0.KV_NP > 0 ? los(x => kv(x).KV_NP / k0.KV_NP - 1, verhoging.partnerpensioen) : null;
+    let aowCompensatie = null;
+    if (i.aowCompensatieJaar !== null && i.route !== 'netto') {
+        const { adaptD, adaptM1, adaptM2 } = adapters(i);
+        const d = { ...i.deelnemer, heeftAowc: true, pen_aowc: i.aowCompensatieJaar,
+            y0_aowc: i.aowCompensatiePartnerJaar ?? null };
+        const deps = {
+            berekenM1: (a, b, o) => p.m1(adaptD(a), adaptM1(b), o),
+            berekenM2: (a, b, q) => p.m2(adaptD(a), b, adaptM2(q)),
+            annuiteit: p.annuiteit, tijdelijkeAnnuiteit: p.tijdelijkeAnnuiteit, sterfteData: p.sterfteData,
+            ...(p.partnerAnnuiteit ? { partnerAnnuiteit: p.partnerAnnuiteit } : {}),
+        };
+        const vf = aowcIndexatieFunctieV353(d, { ...i.m1 }, i.m2.spreidingN, deps);
+        if (vf)
+            aowCompensatie = los(vf, verhoging.aowCompensatie);
+    }
+    return { pensioen, partnerpensioen, aowCompensatie };
+}
+Object.assign(__REG__, {berekenResultaatProjectieV4, indexatieVoorVerhogingV4});
 })();
 
 /* ======== phase5/gevoeligheid-hooglaag.v4.ts ======== */
@@ -3433,6 +3547,7 @@ const dekkingsgraadSleutelV4 = __REG__.dekkingsgraadSleutelV4;
 const bereidVoorV4 = __REG__.bereidVoorV4;
 const valideerInvoerV4 = __REG__.valideerInvoerV4;
 const berekenResultaatProjectieV4 = __REG__.berekenResultaatProjectieV4;
+const indexatieVoorVerhogingV4 = __REG__.indexatieVoorVerhogingV4;
 const berekenAanvullendResultaatV4 = __REG__.berekenAanvullendResultaatV4;
 const commitResultaatV4 = __REG__.commitResultaatV4;
 const maakRapportSnapshotV4 = __REG__.maakRapportSnapshotV4;
@@ -3678,7 +3793,22 @@ function maakRekenkernV4(motoren) {
             voorbereid,
         };
     }
-    return { berekenInvaar, valideerInvoer: valideerInvoerV4 };
+    function indexatieVoorVerhoging(invoer, config, verhoging) {
+        if (motoren.wisCaches)
+            motoren.wisCaches();
+        const voorbereiding = bereidVoorV4(invoer, config);
+        if (!voorbereiding.ok)
+            return null;
+        const voorbereid = voorbereiding.invoer;
+        const i = scenarioInvoer(voorbereid, config, voorbereid.parametersM2.dekkingsgraad, 0, 'standaard', modelVingerafdrukV4(voorbereid, config));
+        try {
+            return indexatieVoorVerhogingV4(i, motoren, verhoging);
+        }
+        catch {
+            return null;
+        }
+    }
+    return { berekenInvaar, valideerInvoer: valideerInvoerV4, indexatieVoorVerhoging };
 }
 Object.assign(__REG__, {modelVingerafdrukV4, maakRekenkernV4});
 })();
@@ -4253,7 +4383,8 @@ var MODELCONTEXT = Object.freeze({invaardatum: CONFIG.invaardatum, m1: M1_PARAMS
   bron: 'getypeerde-m1-m2-v353'});
 
 var api = {CONFIG: CONFIG, MODELCONTEXT: MODELCONTEXT,
-  berekenInvaar: KERN.berekenInvaar, valideerInvoer: KERN.valideerInvoer};
+  berekenInvaar: KERN.berekenInvaar, valideerInvoer: KERN.valideerInvoer,
+  indexatieVoorVerhoging: KERN.indexatieVoorVerhoging};
 api["maakRekenkernV4"] = maakRekenkernV4;
 api["FONDSCONFIGURATIE_SSPF"] = FONDSCONFIGURATIE_SSPF;
 api["maakFondsConfiguratieV4"] = maakFondsConfiguratieV4;
@@ -7067,6 +7198,10 @@ var InvaarRente = (function () {
     }
     v.resultaat = uitkomst;
     v.resultaatRevisie = status.revision;
+    /* Voor de omrekening naar indexatie op stap 6: dezelfde invoer en
+       dezelfde rente als deze berekening. */
+    v.resultaatInvoer = {invoer: invoer, config: config};
+    v.indexatieMemo = null;
     v.fouten = [];
     return true;
   }
@@ -7431,9 +7566,17 @@ var InvaarRente = (function () {
     var kBrief = kolom.brief || 'brief';
     var kEigen = kolom.eigen || 'berekend';
     var kVerschil = kolom.verschil || 'verschil';
-    var pctSoort = soort === 'pct';
+    /* 'pct2' (29-11-2026): een indexatie per jaar, met twee decimalen en
+       zonder plusteken; het verschil dan ook in twee decimalen. */
+    var pct2 = soort === 'pct2';
+    var pctSoort = soort === 'pct' || pct2;
+    var decimalen = pct2 ? 2 : 1;
     var toon = function (x) {
       if (x === null || x === undefined || !isFinite(x)) return '\u2014';
+      if (pct2) {
+        return (x < 0 ? '\u2212' : '') + (Math.abs(x) * 100).toLocaleString('nl-NL',
+          {minimumFractionDigits: 2, maximumFractionDigits: 2}) + '%';
+      }
       return pctSoort ? pctGetekend(x) : eur(x);
     };
     var kop = '<th scope="row">' + esc(label) +
@@ -7470,7 +7613,7 @@ var InvaarRente = (function () {
     } else if (pctSoort) {
       verschilCel = (verschil < 0 ? '\u2212' : '+') +
         (Math.abs(verschil) * 100).toLocaleString('nl-NL',
-          {minimumFractionDigits: 1, maximumFractionDigits: 1});
+          {minimumFractionDigits: decimalen, maximumFractionDigits: decimalen});
     } else {
       verschilCel = eurGetekend(verschil) + '<span class="rap-hint">' +
         pctGetekend(brief === 0 ? 0 : verschil / brief) + '</span>';
@@ -7818,10 +7961,94 @@ var InvaarRente = (function () {
       vergelijkBlok('Nieuwe regeling: Brief <> Berekend', 'Berekend', 'Verschil', naRijen) +
       vergelijkBlok('De verhoging: Brief <> Berekend', 'Berekend',
         'Verschil in %-punten', groeiRijen) +
+      indexatieBlok(regels, groei) +
       meldingen +
       '<p class="rap-voetnoot">Dit is een indicatieve berekening. Aan de uitkomsten kunt u ' +
       'geen rechten ontlenen.</p>' +
       afdrukGegevens();
+  }
+
+  /**
+   * DE VERHOGING OMGEREKEND NAAR INDEXATIE (29-11-2026, opdrachtgever: "A, op
+   * de Brief <> Berekend pagina"; "1: alle drie; alleen in de
+   * standaardmethode; akkoord").
+   *
+   * Per soort de indexatie per jaar, levenslang, die in de huidige regeling
+   * evenveel waard zou zijn als de verhoging. De kern rekent het uit
+   * (`indexatieVoorVerhoging`), met dezelfde invoer en rente als de
+   * kapitaalwaarde. Ook de kolom Brief is zo omgerekend: het percentage komt
+   * uit de brief, de omrekening uit deze calculator. De noot zegt dat.
+   *
+   * Eén regel per soort. Bij een bedrag in perioden telt de eerste periode van
+   * die soort: de kern geeft alle perioden van een soort dezelfde verhouding,
+   * en de omrekening gaat over het hele profiel. Een andere verhoging per
+   * periode in de brief is daarmee een benadering.
+   *
+   * Niet bij de indexatiemethode: daar is de verhoging zelf al een deel van
+   * de verwachte indexatie.
+   *
+   * Kop en noot: tekst van de bouwer, akkoord opdrachtgever.
+   */
+  function soortVanRegel(label) {
+    if (label === 'Ouderdomspensioen' || label === 'Ouderdomspensioen tot de knipdatum') return 'pensioen';
+    if (label === 'Partnerpensioen' || label.indexOf('Partnerpensioen tot ') === 0) return 'partnerpensioen';
+    if (label === 'AOW-compensatiepensioen') return 'aowCompensatie';
+    return null;
+  }
+
+  var INDEXATIE_SOORTEN = [
+    {sleutel: 'pensioen', label: 'Pensioen'},
+    {sleutel: 'partnerpensioen', label: 'Partnerpensioen'},
+    {sleutel: 'aowCompensatie', label: 'AOW-compensatiepensioen (aparte brief)'}
+  ];
+
+  function indexatieOmrekening(verhoging) {
+    if (!v.resultaatInvoer || typeof K.indexatieVoorVerhoging !== 'function') return null;
+    /* Per berekening een memo met de omrekening per set verhogingen (brief en
+       berekend): stap 6 tekent vaak opnieuw, en elke omrekening kost een paar
+       honderd milliseconden. `bereken()` leegt hem. */
+    var sleutel = JSON.stringify(verhoging);
+    if (!v.indexatieMemo) v.indexatieMemo = {};
+    if (!(sleutel in v.indexatieMemo)) {
+      v.indexatieMemo[sleutel] = K.indexatieVoorVerhoging(
+        v.resultaatInvoer.invoer, v.resultaatInvoer.config, verhoging);
+    }
+    return v.indexatieMemo[sleutel];
+  }
+
+  function indexatieBlok(regels, groei) {
+    if (IS_INDEXATIEMETHODE) return '';
+    var brief = {}, eigen = {};
+    regels.forEach(function (x) {
+      if (x.kapitaal) return;
+      var s = soortVanRegel(x.label);
+      if (!s || s in eigen) return;
+      brief[s] = groei(x.eigenVoor, x.briefNa);
+      eigen[s] = groei(x.eigenVoor, x.eigenNa);
+    });
+    var soorten = INDEXATIE_SOORTEN.filter(function (s) { return s.sleutel in eigen; });
+    if (!soorten.length) return '';
+    var schoon = function (o) {
+      var u = {};
+      soorten.forEach(function (s) {
+        var w = o[s.sleutel];
+        u[s.sleutel] = (w === null || w === undefined || !isFinite(w)) ? null : w;
+      });
+      return u;
+    };
+    var iBrief = indexatieOmrekening(schoon(brief));
+    var iEigen = indexatieOmrekening(schoon(eigen));
+    if (!iEigen) return '';
+    var kol = {brief: 'brief', eigen: 'berekend', verschil: 'verschil in %-punten'};
+    var rijen = soorten.map(function (s) {
+      return controleRij(s.label, iBrief ? iBrief[s.sleutel] : null, iEigen[s.sleutel], 'pct2', null, kol);
+    });
+    return '<div id="blok-indexatie">' +
+      vergelijkBlok('De verhoging omgerekend naar indexatie', 'Berekend', 'Verschil in %-punten', rijen) +
+      '<p class="noot" id="noot-indexatie">Elk percentage is de indexatie per jaar, levenslang, die in ' +
+      'de huidige regeling evenveel waard zou zijn als uw verhoging. Zo kunt u de verhoging vergelijken ' +
+      'met de indexatie die u verwachtte. In de huidige regeling was indexatie niet zeker. Ook het ' +
+      'percentage uit de brief is door deze calculator omgerekend.</p></div>';
   }
 
   /**
