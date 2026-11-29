@@ -570,6 +570,47 @@ table.rap tr.tot th, table.rap tr.tot td { border-top: 2px solid var(--groen-mid
   * { transition: none !important; }
 }
 
+/* --- Stap 7: oud en nieuw in de tijd (29-11-2026) -----------------------
+   Zo strak mogelijk (opdrachtgever): twee schuiven naast elkaar, één zin,
+   één grafiek, één tabel. Alleen het palet: oud als onderbroken lijn in
+   #51826D (lijn, geen tekst), nieuw als doorgetrokken lijn in #245447, de
+   kans op uitbetaling als vlak in #D8E7DB. */
+.tijd-schuiven { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.5rem; margin-top: 0.5rem; }
+.tijd-schuiven .hint { margin-top: 0.25rem; }
+.tijd-kop { margin-bottom: 1.25rem; }
+.tijd-schuif-kop { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; }
+.tijd-schuif-kop label { font-weight: 700; }
+.tijd-schuif-kop output { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tijd-schuif { width: 100%; min-height: 2.75rem; accent-color: var(--groen-donker); margin: 0.25rem 0 0; }
+.tijd-kaart {
+  border: 2px solid var(--groen-licht); border-left: 10px solid var(--groen-donker);
+  border-radius: var(--radius); padding: 0.9rem 1.1rem; margin: 0.5rem 0 1rem;
+}
+.tijd-zin { font-size: var(--txt-l); font-weight: 700; margin: 0 0 0.3rem; }
+.tijd-sub { font-size: var(--txt-s); margin: 0 0 0.25rem; }
+.tijd-grafiek { margin: 0 0 1.25rem; }
+.tijd-grafiek svg { display: block; width: 100%; height: auto; }
+.tijd-grafiek figcaption { margin-top: 0.25rem; }
+.tg-vlak { fill: var(--groen-licht); }
+.tg-strook { fill: var(--groen-bleek); stroke: var(--groen-licht); stroke-width: 1; }
+.tg-rooster { stroke: var(--groen-licht); stroke-width: 1; }
+.tg-streep { stroke: var(--groen-donker); stroke-width: 1; }
+.tg-as { fill: var(--groen-donker); font-size: 13px; font-variant-numeric: tabular-nums; }
+.tg-naam { fill: var(--groen-donker); font-size: 14px; font-weight: 700; }
+.tg-oud { fill: none; stroke: var(--groen-mid); stroke-width: 3; stroke-dasharray: 7 5; }
+.tg-nieuw { fill: none; stroke: var(--groen-donker); stroke-width: 3.5; }
+.tg-inhaal { stroke: var(--groen-donker); stroke-width: 1.5; stroke-dasharray: 2 4; }
+.tg-punt { fill: var(--wit); stroke: var(--groen-donker); stroke-width: 3; }
+table.tijd-tabel td, table.tijd-tabel th { text-align: center; }
+table.tijd-tabel th[scope="row"], table.tijd-tabel thead th:first-child { text-align: left; }
+@media (max-width: 40rem) {
+  .tijd-schuiven { grid-template-columns: 1fr; }
+}
+@media print {
+  .tijd-schuif { display: none; }
+  .tijd-grafiek, .tijd-kaart { page-break-inside: avoid; break-inside: avoid; }
+}
+
 /* --- Afdrukken --------------------------------------------------------- */
 
 @media print {
@@ -3546,6 +3587,7 @@ const bijstortVoorDekkingsgraadV4 = __REG__.bijstortVoorDekkingsgraadV4;
 const dekkingsgraadSleutelV4 = __REG__.dekkingsgraadSleutelV4;
 const bereidVoorV4 = __REG__.bereidVoorV4;
 const valideerInvoerV4 = __REG__.valideerInvoerV4;
+const survivalProb = __REG__.survivalProb;
 const berekenResultaatProjectieV4 = __REG__.berekenResultaatProjectieV4;
 const indexatieVoorVerhogingV4 = __REG__.indexatieVoorVerhogingV4;
 const berekenAanvullendResultaatV4 = __REG__.berekenAanvullendResultaatV4;
@@ -3808,7 +3850,35 @@ function maakRekenkernV4(motoren) {
             return null;
         }
     }
-    return { berekenInvaar, valideerInvoer: valideerInvoerV4, indexatieVoorVerhoging };
+    function overlevingPerJaar(invoer, config, jaren) {
+        const voorbereiding = bereidVoorV4(invoer, config);
+        if (!voorbereiding.ok)
+            return null;
+        const v = voorbereiding.invoer;
+        const d = v.deelnemerVoorRekenmotor, q = v.parametersM1;
+        const f = config.data.ervaringsSterfte;
+        const data = motoren.sterfteData();
+        const n = Math.max(1, Math.min(100, Math.floor(jaren)));
+        const reeks = (x, g) => {
+            const heel = [];
+            for (let t = 0; t <= n + 1; t++)
+                heel.push(survivalProb(x, t, q.t0, g, f, data));
+            const uit = [];
+            for (let k = 0; k <= n; k++)
+                uit.push((heel[k] + heel[k + 1]) / 2);
+            return uit;
+        };
+        const pD = reeks(d.x0, d.g);
+        const metPartner = d.heeftPartner && typeof d.x_partner === 'number';
+        const pP = metPartner ? reeks(d.x_partner, d.g_y) : null;
+        return {
+            leeftijd: d.x0 + 0.5,
+            leeftijdPartner: metPartner ? d.x_partner + 0.5 : null,
+            pensioen: pD,
+            partnerpensioen: pP ? pP.map((p, k) => p * (1 - pD[k])) : null,
+        };
+    }
+    return { berekenInvaar, valideerInvoer: valideerInvoerV4, indexatieVoorVerhoging, overlevingPerJaar };
 }
 Object.assign(__REG__, {modelVingerafdrukV4, maakRekenkernV4});
 })();
@@ -4384,7 +4454,8 @@ var MODELCONTEXT = Object.freeze({invaardatum: CONFIG.invaardatum, m1: M1_PARAMS
 
 var api = {CONFIG: CONFIG, MODELCONTEXT: MODELCONTEXT,
   berekenInvaar: KERN.berekenInvaar, valideerInvoer: KERN.valideerInvoer,
-  indexatieVoorVerhoging: KERN.indexatieVoorVerhoging};
+  indexatieVoorVerhoging: KERN.indexatieVoorVerhoging,
+  overlevingPerJaar: KERN.overlevingPerJaar};
 api["maakRekenkernV4"] = maakRekenkernV4;
 api["FONDSCONFIGURATIE_SSPF"] = FONDSCONFIGURATIE_SSPF;
 api["maakFondsConfiguratieV4"] = maakFondsConfiguratieV4;
@@ -5558,6 +5629,9 @@ var InvaarRente = (function () {
        heeft. Zo komt de eigen berekening vóór de cijfers uit de brief, en
        kan niemand zijn invoer naar de brief toe praten. */
     resultaatFase: 'verdeling',
+    /* Stap 7 (29-11-2026): de keuzes op het scherm, in procenten. Standaard
+       2,0% inflatie en 1,8% CVP-resultaat, akkoord opdrachtgever. */
+    tijd: {soort: 'pensioen', inflatie: 2.0, cvp: 1.8},
     /* Privacy en disclaimer leggen zich over de stap heen; de besturing merkt
        er niets van en de invoer blijft staan. null = geen van beide. */
     overlay: null,
@@ -5614,6 +5688,9 @@ var InvaarRente = (function () {
     verdeling: 'De opbouw van uw verhoging',
     brief: 'Uw pensioen in de nieuwe regeling',
     resultaat: 'De vergelijking',
+    /* Stap 7, alleen bij de standaardmethode (29-11-2026); titel van de
+       opdrachtgever. */
+    tijd: 'Een vergelijking van het oude en nieuwe pensioen in de tijd',
     /* Geen genummerde stap: een aanvulling op de vergelijking, alleen voor
        wie zijn UPO's erbij wil leggen. */
     upo: 'De bedragen van uw UPO’s'
@@ -6056,10 +6133,15 @@ var InvaarRente = (function () {
 
   function voortgang(stap) {
     /* Na de invoerstappen volgen de opbouw en de brief; de controle sluit af. */
-    var lijst = invoerStappen().concat(['verdeling', 'brief']);
+    /* Bij de standaardmethode volgt na de vergelijking nog stap 7. */
+    var lijst = invoerStappen().concat(['verdeling', 'brief'])
+      .concat(IS_INDEXATIEMETHODE ? [] : ['resultaat']);
     var totaal = lijst.length + 1;
+    var laatste = IS_INDEXATIEMETHODE ? 'resultaat' : 'tijd';
     /* Het UPO-scherm hangt aan de vergelijking en draagt haar nummer. */
-    var nu = (stap === 'resultaat' || stap === 'upo') ? totaal : lijst.indexOf(stap) + 1;
+    var nu = (stap === laatste) ? totaal
+      : stap === 'upo' ? lijst.indexOf('resultaat') + 1 || totaal
+      : lijst.indexOf(stap) + 1;
     var tekst = 'Stap ' + nu + ' van ' + totaal + ' · ' + esc(STAPPEN[stap]);
     return '<div class="voortgang"><p class="voortgang-tekst">' + tekst + '</p>' +
       '<div class="voortgang-balk" role="progressbar" aria-valuemin="1" aria-valuemax="' + totaal +
@@ -6076,7 +6158,8 @@ var InvaarRente = (function () {
     /* Tussen de genummerde stappen schakelt u met Vorige en Volgende, overal
        hetzelfde. De vergelijking is het eindpunt en draagt alleen Vorige;
        afdrukken staat in de kopband, op elk scherm. */
-    if (stap !== 'resultaat') {
+    var laatste = IS_INDEXATIEMETHODE ? 'resultaat' : 'tijd';
+    if (stap !== laatste) {
       knoppen += '<button type="button" class="knop knop-volgende" data-nav="verder">Volgende</button>';
     }
     return '<div class="knoprij">' + knoppen + '</div>';
@@ -7202,6 +7285,7 @@ var InvaarRente = (function () {
        dezelfde rente als deze berekening. */
     v.resultaatInvoer = {invoer: invoer, config: config};
     v.indexatieMemo = null;
+    v.overlevingMemo = null;
     v.fouten = [];
     return true;
   }
@@ -7987,7 +8071,12 @@ var InvaarRente = (function () {
    * Niet bij de indexatiemethode: daar is de verhoging zelf al een deel van
    * de verwachte indexatie.
    *
-   * Kop en noot: tekst van de bouwer, akkoord opdrachtgever.
+   * Kop en noot: tekst van de bouwer, akkoord opdrachtgever (noot herzien en
+   * akkoord 29-11-2026). De getallen in de noot (2,5% / 2,3%, partnerpensioen
+   * 2,5% / 2,1%) zijn met de hand overgenomen uit een doorrekening met de kern
+   * bij DG 139,8%: man, partner 2 jaar jonger, 81 en 56 jaar. Verandert de
+   * afstelling van de kern, dan moet de noot mee; zie §21 van
+   * 12_WIJZIGING_brief-als-invoer.md.
    */
   function soortVanRegel(label) {
     if (label === 'Ouderdomspensioen' || label === 'Ouderdomspensioen tot de knipdatum') return 'pensioen';
@@ -8047,8 +8136,13 @@ var InvaarRente = (function () {
       vergelijkBlok('De verhoging omgerekend naar indexatie', 'Berekend', 'Verschil in %-punten', rijen) +
       '<p class="noot" id="noot-indexatie">Elk percentage is de indexatie per jaar, levenslang, die in ' +
       'de huidige regeling evenveel waard zou zijn als uw verhoging. Zo kunt u de verhoging vergelijken ' +
-      'met de indexatie die u verwachtte. In de huidige regeling was indexatie niet zeker. Ook het ' +
-      'percentage uit de brief is door deze calculator omgerekend.</p></div>';
+      'met de indexatie die u verwachtte. Dit getal is ook beter te vergelijken dan het ' +
+      'verhogingspercentage, dat sterk afhangt van leeftijd en van wanneer een uitkering ingaat. Het ' +
+      'verschilt wel iets met de leeftijd: bij een dekkingsgraad van 139,8% berekent deze calculator ' +
+      'ongeveer 2,5% voor iemand van 80 en 2,3% voor iemand van 55, voor het partnerpensioen 2,5% en ' +
+      '2,1%. Hoe jonger, hoe lager. In de huidige regeling was indexatie niet zeker. De brief noemt ' +
+      'alleen bedragen. De calculator rekent daaruit de verhoging en de indexatie in de kolom Brief ' +
+      'uit.</p></div>';
   }
 
   /**
@@ -8352,6 +8446,274 @@ var InvaarRente = (function () {
 
   var app = document.getElementById('app');
 
+  /* ==================================================================
+   * STAP 7: OUD EN NIEUW IN DE TIJD (29-11-2026)
+   *
+   * Opdrachtgever: "De grote vraag die we simpel moeten beantwoorden is
+   * vergelijking tussen oud en nieuw. Bij oud volgde jaarlijks verhoging de
+   * inflatie, bij nieuw de markt. Totaal CVP-jaarresultaat vóór de 5-jaar
+   * spreiding wordt de variabele"; "het wordt de laatste pagina van de
+   * vergelijker, zo strak mogelijk vormgegeven"; titel "Een vergelijking van
+   * het oude en nieuwe pensioen in de tijd."; "geen totalen; juli voor beide;
+   * alleen standaard"; aandacht voor het partnerpensioen en voor de kans
+   * dat iemand het inhaalmoment meemaakt.
+   *
+   * Rekenregels (zie §22 van 12_WIJZIGING_brief-als-invoer.md):
+   * * start 1 juli 2027: oud = het pensioen in de huidige regeling, nieuw =
+   *   het pensioen in de nieuwe regeling uit de brief, of het berekende als
+   *   de brief op stap 5 niet is ingevuld;
+   * * oud: elk jaar per 1 juli maal (1 + inflatie);
+   * * nieuw: vanaf 1 juli 2028 elk jaar maal (1 + som van de laatste vijf
+   *   CVP-resultaten / 5), zonder oude resultaten bij de start (zoals SNPS
+   *   het resultaat spreidt; overdracht/bronnen/snps-cvp-jaarresultaten.md);
+   * * elk jaar dezelfde inflatie en hetzelfde resultaat, nominaal, tot 100
+   *   jaar (van de deelnemer, bij het partnerpensioen van de partner);
+   * * de kans op uitbetaling uit de kern (`overlevingPerJaar`).
+   * Bij perioden telt het eerste bedrag van een soort.
+   * ================================================================== */
+
+  var TIJD_CVP = {min: -1, max: 4, stap: 0.1};
+  var TIJD_INFLATIE = {min: 0, max: 5, stap: 0.1};
+  var TIJD_TABEL_CVP = [0, 1, 2, 3];
+  var TIJD_TABEL_INFLATIE = [1.5, 2, 3];
+
+  function pctKort(procent, decimalen) {
+    var d = decimalen === undefined ? 1 : decimalen;
+    return (procent < 0 ? '\u2212' : '') + Math.abs(procent).toLocaleString('nl-NL',
+      {minimumFractionDigits: d, maximumFractionDigits: d}) + '%';
+  }
+
+  /** Het oude en het nieuwe bedrag per jaar, k = 0 is 1 juli 2027. */
+  function tijdPaden(oud0, nieuw0, inflatie, cvp, n) {
+    var oud = [oud0], nieuw = [nieuw0];
+    for (var k = 1; k <= n; k++) {
+      oud.push(oud[k - 1] * (1 + inflatie));
+      nieuw.push(nieuw[k - 1] * (1 + Math.min(k, 5) * cvp / 5));
+    }
+    return {oud: oud, nieuw: nieuw};
+  }
+
+  /** Het eerste jaar waarin het oude bedrag boven het nieuwe ligt, of null. */
+  function tijdInhaal(paden) {
+    for (var k = 0; k < paden.oud.length; k++) {
+      if (paden.oud[k] > paden.nieuw[k] * (1 + 1e-12)) return k;
+    }
+    return null;
+  }
+
+  function tijdOverleving() {
+    if (!v.resultaatInvoer || typeof K.overlevingPerJaar !== 'function') return null;
+    if (v.overlevingMemo === undefined || v.overlevingMemo === null) {
+      v.overlevingMemo = K.overlevingPerJaar(v.resultaatInvoer.invoer, v.resultaatInvoer.config, 75) || false;
+    }
+    return v.overlevingMemo || null;
+  }
+
+  /** De gegevens voor de gekozen soort, of null als ze ontbreken. */
+  function tijdGegevens(soort) {
+    var sc = huidigScenario();
+    var ov = tijdOverleving();
+    if (!sc || !ov) return null;
+    var regel = null;
+    vergelijkingsRegels(sc).forEach(function (x) {
+      if (!regel && !x.kapitaal && soortVanRegel(x.label) === soort) regel = x;
+    });
+    if (!regel || !(regel.eigenVoor > 0)) return null;
+    var uitBrief = regel.briefNa !== null && regel.briefNa !== undefined && isFinite(regel.briefNa) &&
+      regel.briefNa > 0;
+    var nieuw0 = uitBrief ? regel.briefNa : regel.eigenNa;
+    if (!(nieuw0 > 0)) return null;
+    var np = soort === 'partnerpensioen';
+    if (np && (ov.partnerpensioen === null || ov.leeftijdPartner === null)) return null;
+    var leeftijd = np ? ov.leeftijdPartner : ov.leeftijd;
+    var kans = np ? ov.partnerpensioen : ov.pensioen;
+    var n = Math.max(1, Math.min(kans.length - 1, Math.floor(100 - leeftijd)));
+    return {soort: soort, np: np, oud0: regel.eigenVoor, nieuw0: nieuw0, uitBrief: uitBrief,
+      leeftijd: leeftijd, kans: kans.slice(0, n + 1), n: n};
+  }
+
+  function tijdKansTekst(p) {
+    if (p < 0.01) return 'minder dan 1%';
+    return 'ongeveer ' + Math.round(p * 100) + '%';
+  }
+
+  function tijdHoofdzin(g, k) {
+    var wie = g.np ? 'Het oude partnerpensioen' : 'Het oude pensioen';
+    if (!(g.nieuw0 > g.oud0)) {
+      return '<p class="tijd-zin" id="tijd-zin">' + (g.np ? 'Het nieuwe partnerpensioen' :
+        'Het nieuwe pensioen') + ' begint niet hoger dan het oude.</p>';
+    }
+    if (k === null) {
+      return '<p class="tijd-zin" id="tijd-zin">' + wie + ' haalt het nieuwe niet in ' +
+        (g.np ? 'vóór de 100e verjaardag van uw partner.' : 'vóór uw 100e verjaardag.') + '</p>';
+    }
+    var lft = Math.floor(g.leeftijd + k);
+    return '<p class="tijd-zin" id="tijd-zin">' + wie + ' haalt het nieuwe in na ' + k +
+      ' jaar, in ' + (2027 + k) + ', als ' + (g.np ? 'uw partner ' + lft + ' is.' : 'u ' + lft + ' bent.') +
+      '</p><p class="tijd-sub" id="tijd-kans">' +
+      (g.np ? 'Kans dat uw partner dan partnerpensioen krijgt: ' : 'Kans dat u die leeftijd haalt: ') +
+      tijdKansTekst(g.kans[k]) + '.</p>';
+  }
+
+  /**
+   * De grafiek: boven twee lijnen in euro's per jaar, daaronder een eigen
+   * strook met de kans op uitbetaling (0 tot 100%). Een eigen strook en niet
+   * een vlak achter de lijnen: met één as voor euro's en kansen samen leest
+   * een kans van 40% als een bedrag.
+   */
+  function tijdGrafiek(g, paden, k) {
+    var B = 640, L = 84, R = 52, T = 12, h = 190;
+    var asY = T + h, sTop = asY + 36, sH = 44, H = sTop + sH + 26;
+    var w = B - L - R;
+    /* DE Y-AS BEGINT BIJ HET OUDE PENSIOEN, AFGEROND (29-11-2026,
+       opdrachtgever: "y-axis laten beginnen op, afgerond, oud pensioen").
+       Vanaf € 0 was het ingroeien van het nieuwe pensioen (de eerste vijf
+       jaar een vijfde, twee vijfde ... van het resultaat) niet te zien. De
+       onderkant is het laagste bedrag in beeld, naar beneden afgerond op de
+       stap van de as: dat is het oude startbedrag, tenzij het nieuwe
+       pensioen bij een negatief resultaat daaronder zakt. */
+    var min = Infinity, max = 0;
+    for (var i = 0; i <= g.n; i++) {
+      max = Math.max(max, paden.oud[i], paden.nieuw[i]);
+      min = Math.min(min, paden.oud[i], paden.nieuw[i]);
+    }
+    var stappen = [500, 1000, 2000, 2500, 5000, 10000, 20000, 25000, 50000, 100000, 200000, 250000, 500000];
+    var stapY = 1000000, bodem = 0, top = 0;
+    for (var si = 0; si < stappen.length; si++) {
+      var b0 = Math.floor(min / stappen[si]) * stappen[si];
+      var t0 = Math.ceil((max + (max - min) * 0.04) / stappen[si]) * stappen[si];
+      if ((t0 - b0) / stappen[si] <= 5) { stapY = stappen[si]; bodem = b0; top = t0; break; }
+    }
+    if (!(top > bodem)) { bodem = 0; top = Math.ceil(max / stapY) * stapY || stapY; }
+    var x = function (j) { return L + j / g.n * w; };
+    var y = function (b) { return asY - (b - bodem) / (top - bodem) * h; };
+    var lijn = function (reeks) {
+      return reeks.slice(0, g.n + 1).map(function (b, j) {
+        return (j ? 'L' : 'M') + x(j).toFixed(1) + ' ' + y(b).toFixed(1);
+      }).join(' ');
+    };
+    var vlak = 'M' + x(0).toFixed(1) + ' ' + (sTop + sH) + ' ' + g.kans.map(function (p, j) {
+      return 'L' + x(j).toFixed(1) + ' ' + (sTop + sH - p * sH).toFixed(1);
+    }).join(' ') + ' L' + x(g.n).toFixed(1) + ' ' + (sTop + sH) + ' Z';
+    var s = '';
+    for (var t = bodem; t <= top + 1e-6; t += stapY) {
+      s += '<line class="tg-rooster" x1="' + L + '" x2="' + (L + w) + '" y1="' + y(t).toFixed(1) +
+        '" y2="' + y(t).toFixed(1) + '"/>' +
+        '<text class="tg-as" x="' + (L - 8) + '" y="' + (y(t) + 5).toFixed(1) + '" text-anchor="end">' +
+        esc(eur(t)) + '</text>';
+    }
+    var eerste = Math.ceil(g.leeftijd / 5) * 5;
+    for (var a = eerste; a <= g.leeftijd + g.n + 1e-9; a += 5) {
+      var j = a - g.leeftijd;
+      s += '<line class="tg-streep" x1="' + x(j).toFixed(1) + '" x2="' + x(j).toFixed(1) + '" y1="' +
+        asY + '" y2="' + (asY + 5) + '"/>' +
+        '<text class="tg-as" x="' + x(j).toFixed(1) + '" y="' + (asY + 22) + '" text-anchor="middle">' +
+        a + '</text>';
+    }
+    /* De strook: rand, 100% bovenaan, en de naam links. */
+    s += '<rect class="tg-strook" x="' + L + '" y="' + sTop + '" width="' + w + '" height="' + sH + '"/>' +
+      '<path class="tg-vlak" d="' + vlak + '"/>' +
+      '<text class="tg-as" x="' + (L - 8) + '" y="' + (sTop + 12) + '" text-anchor="end">100%</text>' +
+      '<text class="tg-as" x="' + (L - 8) + '" y="' + (sTop + sH) + '" text-anchor="end">0%</text>' +
+      '<text class="tg-as" x="' + L + '" y="' + (H - 4) + '">' +
+      (g.np ? 'Leeftijd van uw partner; de strook: de kans dat het partnerpensioen dan wordt uitbetaald'
+        : 'Uw leeftijd; de strook: de kans dat het pensioen dan wordt uitbetaald') + '</text>';
+    var yo = y(paden.oud[g.n]), yn = y(paden.nieuw[g.n]);
+    if (Math.abs(yo - yn) < 16) { if (yo > yn) { yo += 8; yn -= 8; } else { yo -= 8; yn += 8; } }
+    var mark = '';
+    if (k !== null && k > 0) {
+      mark = '<line class="tg-inhaal" x1="' + x(k).toFixed(1) + '" x2="' + x(k).toFixed(1) + '" y1="' +
+        T + '" y2="' + (sTop + sH) + '"/><circle class="tg-punt" cx="' + x(k).toFixed(1) + '" cy="' +
+        y(paden.oud[k]).toFixed(1) + '" r="5"/>';
+    }
+    return '<figure class="tijd-grafiek">' +
+      '<svg viewBox="0 0 ' + B + ' ' + H + '" role="img" aria-labelledby="tg-titel">' +
+      '<title id="tg-titel">' + esc((g.np ? 'Partnerpensioen' : 'Pensioen') +
+        ' per jaar, oud en nieuw, tot 100 jaar') + '</title>' + s +
+      '<path class="tg-oud" d="' + lijn(paden.oud) + '"/>' +
+      '<path class="tg-nieuw" d="' + lijn(paden.nieuw) + '"/>' + mark +
+      '<text class="tg-naam" x="' + (L + w + 6) + '" y="' + (yo + 5).toFixed(1) + '">oud</text>' +
+      '<text class="tg-naam" x="' + (L + w + 6) + '" y="' + (yn + 5).toFixed(1) + '">nieuw</text>' +
+      '</svg><figcaption class="tijd-sub">Bruto per jaar.</figcaption></figure>';
+  }
+
+  function tijdTabel(g) {
+    var kop = '<tr><th scope="col">CVP-resultaat</th>' + TIJD_TABEL_INFLATIE.map(function (i) {
+      return '<th scope="col">inflatie ' + pctKort(i) + '</th>';
+    }).join('') + '</tr>';
+    var rijen = TIJD_TABEL_CVP.map(function (c) {
+      return '<tr><th scope="row">' + pctKort(c) + '</th>' + TIJD_TABEL_INFLATIE.map(function (i) {
+        var k = tijdInhaal(tijdPaden(g.oud0, g.nieuw0, i / 100, c / 100, g.n));
+        var gekozen = Math.abs(i - v.tijd.inflatie) < 1e-9 && Math.abs(c - v.tijd.cvp) < 1e-9;
+        return '<td' + (gekozen ? ' class="gekozen"' : '') + '>' +
+          (k === null ? '\u2014' : String(Math.floor(g.leeftijd + k))) + '</td>';
+      }).join('') + '</tr>';
+    }).join('');
+    return '<div class="tabel-wrap"><table class="data tijd-tabel" id="tijd-tabel"><caption>' +
+      'Inhaalleeftijd bij andere aannames' + (g.np ? ' (leeftijd van uw partner)' : '') +
+      '</caption><thead>' + kop + '</thead><tbody>' + rijen + '</tbody></table></div>' +
+      '<p class="tijd-sub">\u2014 betekent: niet vóór ' + (g.np ? 'de 100e van uw partner.' : 'uw 100e.') + '</p>';
+  }
+
+  function tijdUitkomst() {
+    var g = tijdGegevens(v.tijd.soort);
+    if (!g) return '<p>Voor deze vergelijking ontbreken gegevens.</p>';
+    var paden = tijdPaden(g.oud0, g.nieuw0, v.tijd.inflatie / 100, v.tijd.cvp / 100, g.n);
+    var k = g.nieuw0 > g.oud0 ? tijdInhaal(paden) : null;
+    return '<div class="tijd-kaart">' + tijdHoofdzin(g, k) +
+      '<p class="tijd-sub" id="tijd-start">Voorsprong bij de start: ' + pctGetekend(g.nieuw0 / g.oud0 - 1) +
+      '. Bedragen op 1 juli 2027, ' + (g.uitBrief ? 'uit uw brief.' : 'berekend door deze calculator.') +
+      '</p></div>' + tijdGrafiek(g, paden, k) + tijdTabel(g);
+  }
+
+  function tijdSchuif(id, veldnaam, label, bereik, waarde, hint) {
+    return veld('<div class="tijd-schuif-kop"><label for="' + id + '">' + esc(label) + '</label>' +
+      '<output for="' + id + '" id="' + id + '-uit">' + pctKort(waarde) + '</output></div>' +
+      '<input type="range" class="tijd-schuif" id="' + id + '" data-tijd="' + veldnaam + '" min="' +
+      bereik.min + '" max="' + bereik.max + '" step="' + bereik.stap + '" value="' + waarde + '"' +
+      (hint ? ' aria-describedby="' + id + '-hint"' : '') + '>' +
+      (hint ? '<p class="hint" id="' + id + '-hint">' + esc(hint) + '</p>' : ''));
+  }
+
+  function schermTijd() {
+    var titel = '<h2 id="staptitel" tabindex="-1">' + esc(STAPPEN.tijd) + '</h2>';
+    if (!v.resultaat || !huidigScenario()) {
+      return titel + '<p>Er is nog geen vergelijking beschikbaar.</p>';
+    }
+    var metPartner = !!tijdGegevens('partnerpensioen');
+    if (!metPartner) v.tijd.soort = 'pensioen';
+    return '<div class="res-kop tijd-kop">' + titel + '</div>' +
+      (metPartner ? keuzeKnoppen('in-tijd-soort', 'data-tijdsoort', 'soort', 'Welk pensioen?',
+        [['pensioen', 'Pensioen'], ['partnerpensioen', 'Partnerpensioen']], v.tijd.soort) : '') +
+      '<div class="tijd-schuiven">' +
+      tijdSchuif('in-tijd-inflatie', 'inflatie', 'Inflatie (oude regeling)', TIJD_INFLATIE,
+        v.tijd.inflatie, 'Per jaar. Zo steeg het oude pensioen.') +
+      tijdSchuif('in-tijd-cvp', 'cvp', 'CVP-jaarresultaat (nieuwe regeling)', TIJD_CVP,
+        v.tijd.cvp, 'Per jaar, vóór de spreiding over vijf jaar. Gemiddelde SNPS 2018\u20132025: ' +
+        '1,9% bruto, 1,7% netto; losse jaren \u22125,6% tot +8,0%. SSPF heeft nog geen resultaten.') +
+      '</div>' +
+      '<div id="tijd-uitkomst" aria-live="polite">' + tijdUitkomst() + '</div>' +
+      '<p class="noot" id="noot-tijd">Een vereenvoudiging: elk jaar dezelfde inflatie en hetzelfde ' +
+      'CVP-resultaat. Het oude pensioen stijgt met de inflatie, het nieuwe met het CVP-resultaat, ' +
+      'gespreid over vijf jaar. De strook toont de kans dat het pensioen in dat jaar wordt uitbetaald. ' +
+      'Wat elk pensioen per saldo waard is, toont de omrekening naar indexatie op de vorige stap.</p>' +
+      '<p class="rap-voetnoot">Dit is een indicatieve berekening. Aan de uitkomsten kunt u ' +
+      'geen rechten ontlenen.</p>' +
+      afdrukGegevens();
+  }
+
+  /** Na een schuif: alleen de uitkomst opnieuw, zodat de schuif zijn focus houdt. */
+  function werkTijdBij(veldnaam, waarde) {
+    var b = veldnaam === 'cvp' ? TIJD_CVP : TIJD_INFLATIE;
+    var w = Math.round(Number(waarde) * 10) / 10;
+    if (!isFinite(w)) return;
+    v.tijd[veldnaam] = Math.min(b.max, Math.max(b.min, w));
+    var uit = document.getElementById('in-tijd-' + veldnaam + '-uit');
+    if (uit) uit.textContent = pctKort(v.tijd[veldnaam]);
+    var blok = document.getElementById('tijd-uitkomst');
+    if (blok) blok.innerHTML = tijdUitkomst();
+  }
+
   function render(focusDoel) {
     normaliseerBriefstap();
     var s = ctrl.status();
@@ -8386,6 +8748,7 @@ var InvaarRente = (function () {
     else if (stap === 'brief') inhoud = schermBrief();
     else if (stap === 'persoonlijk') inhoud = schermGegevens(s);
     else if (stap === 'verdeling') inhoud = schermVerdeling();
+    else if (stap === 'tijd') inhoud = schermTijd();
     else inhoud = schermControle();
 
     app.innerHTML = voortgang(stap) + '<section class="kaart" aria-labelledby="staptitel">' +
@@ -8452,6 +8815,8 @@ var InvaarRente = (function () {
       v.briefAowKapitaal = naarGetal(t.value);
     } else if (t.dataset.brief) {
       briefVeld(t.dataset.brief, t.value);
+    } else if (t.dataset.tijd) {
+      werkTijdBij(t.dataset.tijd, t.value);
     }
   });
 
@@ -9270,11 +9635,13 @@ var InvaarRente = (function () {
        keert de aandacht terug naar dezelfde knop, zodat wie met het
        toetsenbord werkt zijn plaats niet kwijtraakt. */
     var keuze = e.target.closest
-      ? e.target.closest('[data-janee],[data-geslacht]')
+      ? e.target.closest('[data-janee],[data-geslacht],[data-tijdsoort]')
       : null;
     if (keuze) {
       var terugNaar = keuze.id;
-      if (keuze.dataset.janee) {
+      if (keuze.dataset.tijdsoort) {
+        v.tijd.soort = keuze.dataset.waarde === 'partnerpensioen' ? 'partnerpensioen' : 'pensioen';
+      } else if (keuze.dataset.janee) {
         jaNeeNaarKern(keuze.dataset.janee, keuze.dataset.waarde === 'ja');
       }
       else dispatch(keuze.dataset.geslacht, keuze.dataset.waarde);
@@ -9346,6 +9713,7 @@ var InvaarRente = (function () {
          overgangen ertussen zijn schermwerk, net als bij de bedragenschermen.
          Alleen vanaf de opbouw gaat de besturing echt een stap terug. */
       /* Het UPO-scherm hangt aan de vergelijking: terug is terug daarheen. */
+      if (huidigeStap() === 'tijd') { v.resultaatFase = 'resultaat'; v.fouten = []; render(true); return; }
       if (huidigeStap() === 'resultaat') { v.resultaatFase = 'brief'; v.fouten = []; render(true); return; }
       if (huidigeStap() === 'brief') { v.resultaatFase = 'verdeling'; v.fouten = []; render(true); return; }
       if (huidigeStap() === 'verdeling') naarLaatsteBedragenscherm();
@@ -9402,6 +9770,9 @@ var InvaarRente = (function () {
         v.resultaatFase = 'brief'; v.fouten = []; render(true); return;
       }
       if (huidigeStap() === 'brief') { v.resultaatFase = 'resultaat'; v.fouten = []; render(true); return; }
+      if (huidigeStap() === 'resultaat' && !IS_INDEXATIEMETHODE) {
+        v.resultaatFase = 'tijd'; v.fouten = []; render(true); return;
+      }
       var vooruit = ctrl.navigate('forward');
       if (!vooruit.ok) { v.fouten = vooruit.errors.slice(); render('fout'); return; }
       /* Stap 1 beslaat 'persoonlijk' en 'partner'. De tweede stap wordt hier
