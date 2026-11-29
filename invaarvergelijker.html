@@ -5039,13 +5039,13 @@ var InvaarRente = (function () {
          van 08-11-2026 niet meer wordt gevuld: de afdruk zei dan "leeg: dit
          pensioen verandert niet" bij iemand die drie bedragen had ingevuld.
          Nu staat er wat er op stap 2 staat, in dezelfde woorden. */
-      (u.treden || []).forEach(function (t) {
+      tredenVan(u, 'op').forEach(function (t) {
         var w = grensInWoorden(t);
         r += rij(deel(voor, 'ouderdomspensioen vanaf ' + (w === null ? '(leeftijd niet ingevuld)' : w)),
           t.bedrag === null || t.bedrag === undefined ? 'niet ingevuld' : eur(t.bedrag) + ' per jaar');
       });
       if (i.hasPartner) {
-        (u.npTreden || []).forEach(function (t) {
+        tredenVan(u, 'np').forEach(function (t) {
           var w = grensInWoorden(t);
           r += rij(deel(voor, 'partnerpensioen vanaf zijn/haar leeftijd van ' +
               (w === null ? '(niet ingevuld)' : w)),
@@ -5053,7 +5053,6 @@ var InvaarRente = (function () {
         });
       }
     }
-    if (alleenAow()) r += rij('Brieven voor uw pensioen', 'geen; alleen AOW-compensatiepensioen');
     if (v.aowAan) {
       r += rij('AOW-compensatiepensioen', v.aowJaar === null
         ? 'niet ingevuld' : eur(v.aowJaar) + ' per jaar');
@@ -5196,8 +5195,8 @@ var InvaarRente = (function () {
     ONGELDIGE_AOW_COMPENSATIE: T_AOW,
     MISSING_AOW_PARTNER_COMPENSATION: T_AOW_PARTNER,
     ONGELDIGE_AOW_PARTNERCOMPENSATIE: T_AOW_PARTNER,
-    ONGELDIG_AOWDEEL_PARTNER: 'Vul bij het AOW-deel van het partnerpensioen een percentage ' +
-      'van 0 tot 100 in.',
+    ONGELDIG_AOWDEEL_PARTNER: 'Het bedrag AOW-compensatie niet verzekerde jaren moet lager zijn ' +
+      'dan het partnerpensioen.',
     AOW_PARTNERCOMPENSATIE_ZONDER_PARTNER: T_AOW_PARTNER,
     NETTO_ZONDER_HOOGLAAG: T_HOOGLAAG_BRUTO,
     GEEN_RENTE_VOOR_LEEFTIJD: 'Voor deze leeftijd kan de calculator niet rekenen. ' +
@@ -5345,8 +5344,6 @@ var InvaarRente = (function () {
        staat; zie `aowPartnerActief()`. */
     aowPartnerAan: false,
     aowPartnerJaar: null,
-    /* Had de deelnemer een partner toen hij 0 brieven koos? Zie `zetAantalUpo`. */
-    partnerVoorNul: false,
     /* Eén regel per UPO. De kern kent één bruto bedrag en één
        partnerpensioen; deze regels worden daarvoor opgeteld. Dat mag:
        de kapitaalwaarde is lineair in het pensioenbedrag, dus drie pensioenen
@@ -5362,6 +5359,13 @@ var InvaarRente = (function () {
        eigen reeks met eigen grenzen, los van die van het ouderdomspensioen.
        De leeftijd is daar die van de PARTNER, zoals op het UPO. */
     upo: [{bruto: null, np: null, laag: null, treden: [], npTreden: []}],
+    /* Meerdere bedragen voor het pensioen, en voor het partnerpensioen
+       (29-11-2026, opdrachtgever: variant B, vooraf Nee, "bewaren niet
+       meerekenen"). Bij Nee staat er per pensioen één bedrag en geen knop
+       "Volgend bedrag toevoegen"; al ingevulde volgende bedragen blijven
+       bewaard maar tellen niet mee (`tredenVan`). */
+    meerOp: false,
+    meerNp: false,
     dgKeuze: K.dekkingsgraadSleutelV4(1.398),
     resultaat: null,
     resultaatRevisie: null,
@@ -5406,9 +5410,6 @@ var InvaarRente = (function () {
        daar per UPO het bedrag op 1 januari 2027 overnemen. Dat wordt naast het
        bedrag in de huidige regeling uit de brief gelegd. Het gaat de
        berekening niet in. Leeg is "niet gedaan": dan blijft het blok weg. */
-    upoVgl: [{bruto: null, np: null}],
-    upoVglAow: null,
-    upoVglAowNp: null,
     /* Eén keer voorvullen vanaf stap 2. Daarna niet meer: wie zijn invoer al
        heeft aangepast, hoort die niet te zien verdwijnen omdat hij nog eens
        een stap terugloopt. */
@@ -5594,7 +5595,12 @@ var InvaarRente = (function () {
    * `reeks` gaat het over het ouderdomspensioen, zodat elke bestaande aanroep
    * betekent wat hij betekende.
    */
-  function tredenVan(r, reeks) { return reeks === 'np' ? r.npTreden : r.treden; }
+  function tredenVan(r, reeks) {
+    /* Bij Nee op de vraag naar meerdere bedragen bestaan de volgende bedragen
+       voor de rest van de calculator niet; bewaard blijven ze in `r`. */
+    if (!(reeks === 'np' ? v.meerNp : v.meerOp)) return [];
+    return reeks === 'np' ? r.npTreden : r.treden;
+  }
   function eersteBedragVan(r, reeks) { return reeks === 'np' ? r.np : r.bruto; }
   function dobVan(reeks) { return reeks === 'np' ? v.dobPartner : v.dob; }
   /** Voorvoegsels van id's en namen; het ouderdomspensioen houdt de oude. */
@@ -5959,10 +5965,9 @@ var InvaarRente = (function () {
    * TOT 26-11-2026 KWAM DIT UIT DE UPO'S, met als reden dat de calculator dan
    * niet rekent met de cijfers die hij moet controleren, en dat een
    * ontbrekend pensioen opvalt. Op verzoek van de opdrachtgever komt het nu
-   * uit de brief, en is de vergelijking met de UPO's optioneel: een scherm
-   * dat vanaf de vergelijking te openen is (`schermUpo`). Wie dat overslaat,
-   * mist die controle. Dat is een bewuste keuze, en de toelichting staat in
-   * `overdracht/12_WIJZIGING_brief-als-invoer.md`.
+   * uit de brief. De vergelijking met de UPO's was daarna nog optioneel;
+   * sinds 28-11-2026 is zij weg (vereenvoudiging, opdrachtgever). Zie
+   * `overdracht/12_WIJZIGING_brief-als-invoer.md`, §14.
    *
    * De perioden ("Volgend bedrag toevoegen") zijn gebleven. De brief noemt
    * één bedrag per pensioen; wie een hoog-laagpensioen of een tijdelijk
@@ -6013,13 +6018,6 @@ var InvaarRente = (function () {
     /* De woorden van de brief: "Uw pensioen in de huidige pensioenregeling".
        De intro noemt het bedrag zoals de brief het noemt, zodat duidelijk is
        welk van de twee bedragen hier hoort. */
-    /* Bij 0 brieven alleen de AOW-compensatie (tekst van de bouwer). */
-    if (alleenAow()) {
-      return '<h2 id="staptitel" tabindex="-1">Uw pensioen in de huidige regeling</h2>' +
-        '<p class="kaart-intro">Neem uit uw brief over het AOW-compensatiepensioen het ' +
-        'bruto bedrag per jaar over dat bij de huidige pensioenregeling staat.</p>' +
-        foutenBlok() + extra + totaalBlok(i);
-    }
     return '<h2 id="staptitel" tabindex="-1">Uw pensioen in de huidige regeling</h2>' +
       '<p class="kaart-intro">Neem uit uw brief het bruto bedrag per jaar over dat ' +
       'bij de huidige pensioenregeling staat' +
@@ -6053,17 +6051,6 @@ var InvaarRente = (function () {
    * stond, nu op de plek waar het bedrag wordt ingetikt \u2014 daar valt het op
    * als hij niet klopt, en dat is dezelfde regel als "Dat is 30 november 2022".
    */
-  /**
-   * Alleen een AOW-compensatiepensioen, zonder brief voor het pensioen zelf
-   * (0 brieven, 27-11-2026). De kern krijgt dan de compensatie ook als
-   * pensioen, zonder partner; dat pensioen is er alleen omdat de kern niet
-   * zonder pensioen rekent, en blijft van elk scherm weg. De compensatie
-   * krijgt haar verhoging van de standaardregel op haar eigen betalingen.
-   * Van 27 tot 28-11-2026 kreeg dat pensioen bij een partner een
-   * partnerpensioen van 70%, omdat de basis toen dat gemiddelde was; zie
-   * `ijkfactorOverschot` in de kern voor waarom dat is teruggedraaid.
-   */
-  function alleenAow() { return v.aantalUpo === 0; }
 
   /**
    * Het AOW-deel van het partnerpensioen als fractie, gewogen naar het
@@ -6071,17 +6058,24 @@ var InvaarRente = (function () {
    * percentage van 0 tot 100 is (de kern meldt dat dan). Alleen met een
    * AOW-compensatie: zonder staat het veld niet op het scherm.
    */
-  /** Het AOW-deel van brief `n` als fractie; leeg 0, ongeldig `NaN`. */
+  /**
+   * Het AOW-deel van het partnerpensioen van brief `n` als fractie: het bedrag
+   * AOW-compensatie gedeeld door het partnerpensioen (het totaal uit de
+   * brief). Leeg of 0 is 0; even groot of groter dan het partnerpensioen is
+   * `NaN`. Bij een partnerpensioen in perioden telt het eerste bedrag
+   * (vereenvoudiging, 29-11-2026).
+   */
   function aowPctBrief(n) {
     var r = v.upo[n] || {};
-    var ruw = String(r.npAowRuw || '').replace(/[^0-9.,]/g, '').replace(',', '.').trim();
-    if (ruw === '') return 0;
-    var p = Number(ruw);
-    return isFinite(p) && p >= 0 && p < 100 ? p / 100 : NaN;
+    var a = r.npAow, np = r.np;
+    if (a === null || a === undefined || !isFinite(a) || a <= 0) return 0;
+    if (!(isFinite(np) && np > 0) || a >= np) return NaN;
+    return a / np;
   }
 
   function aowDeelPartner() {
-    if (!v.aowAan || alleenAow()) return null;
+    /* Sinds 28-11-2026 (vereenvoudiging) los van de eigen AOW-compensatie:
+       het veld staat bij elk partnerpensioen. */
     var deel = 0, fout = false;
     for (var n = 0; n < v.aantalUpo; n++) {
       var a = aowPctBrief(n), np = (v.upo[n] || {}).np;
@@ -6095,9 +6089,6 @@ var InvaarRente = (function () {
   }
 
 
-  /** De kapitaalwaarde en het kapitaal na invaren van het pensioen zelf; 0 bij alleen AOW. */
-  function kvPensioen(sc) { return alleenAow() ? 0 : sc.kapitaalwaarde; }
-  function ppkPensioen(sc) { return alleenAow() ? 0 : sc.pensioenkapitaalNaInvaren; }
 
   /** Telt het partnerpensioen van de AOW-compensatie mee? */
   /* NOOIT MEER (27-11-2026, opdrachtgever). Het AOW-compensatiepensioen
@@ -6160,7 +6151,9 @@ var InvaarRente = (function () {
         '<div class="reeks-actie"></div></div>';
     };
     return '<div class="reeks" data-reeksblok="aow">' +
-      '<h3 class="reeks-naam">AOW-compensatiepensioen niet verzekerde jaren</h3>' +
+      /* ", aparte brief" (29-11-2026, opdrachtgever): het staat niet in de
+         brief van het pensioen zelf. */
+      '<h3 class="reeks-naam">AOW-compensatiepensioen niet verzekerde jaren, aparte brief</h3>' +
       '<div class="reeks-tabel">' +
       '<div class="reeks-kop" aria-hidden="true"><span>Periode</span></div>' +
       rij('in-aowjaar', 'aowJaar', periode, v.aowJaar) +
@@ -6205,7 +6198,10 @@ var InvaarRente = (function () {
       rij('', eersteId, labelVoorBedrag(n, 0, reeks), '',
         geldInvoer(eersteId, 'data-upo="' + n + '" data-soort="' + (np ? 'np' : 'bruto') + '"',
           np ? r.np : r.bruto, undefined, np), '');
-    var aowHint = np && v.aowAan;
+    /* Sinds 28-11-2026 bij elk partnerpensioen, ook zonder eigen
+       AOW-compensatie (opdrachtgever: "optie nabestaandenpensioen met als
+       optie % daarvan als compensatie niet verzekerde aow jaren"). */
+    var aowHint = np;
     for (var k = 0; k < treden.length; k++) {
       var t = treden[k];
       var bedragId = idTredeBedrag(reeks, n, k);
@@ -6223,26 +6219,8 @@ var InvaarRente = (function () {
           '" data-reeks="' + reeks + '">Verwijder<span class="sr-only"> dit bedrag</span></button>');
     }
     uit += '</div>';
-    /* Het AOW-deel van de partner zit in het nabestaandenpensioen
-       (27-11-2026). Tekst van de bouwer. Het rekent als gewoon
-       partnerpensioen; dat deel gaat in werkelijkheid pas in als de partner
-       65 is. Bij een partner die dat al is, scheelt het niets. */
-    if (aowHint) {
-      /* Het veld voor het AOW-deel (28-11-2026, opdrachtgever: "de split
-         regulier en aow in % termen"). Leeg is 0%. Label en hint: tekst van
-         de bouwer. */
-      uit += '<p class="hint" id="hint-np-aow-' + n + '">Hoort bij uw partnerpensioen ook een deel ' +
-        'AOW-compensatie niet verzekerde jaren voor uw partner? Tel dat mee in dit bedrag en ' +
-        'vul hieronder in welk deel het is. Uw eigen AOW-compensatiepensioen heeft geen ' +
-        'partnerpensioen.</p>' +
-        veld('<label for="in-upo-' + n + '-npaow">Waarvan AOW-compensatie ' +
-          'voor uw partner</label><span class="geld-wrap">' +
-          '<span class="geld-teken" id="in-upo-' + n + '-npaow-eenheid">%</span>' +
-          '<input type="text" id="in-upo-' + n + '-npaow" data-upo="' + n + '" data-soort="npaow" ' +
-          'inputmode="decimal" autocomplete="off" aria-describedby="in-upo-' + n + '-npaow-eenheid" ' +
-          'value="' + esc(r.npAowRuw || '') + '"></span>');
-    }
-    if (!netto) {
+    /* De knop alleen bij Ja op de vraag naar meerdere bedragen (29-11-2026). */
+    if (!netto && (np ? v.meerNp : v.meerOp)) {
       var vol = treden.length + 1 >= MAX_TREDEN_SCHERM;
       uit += vol
         ? '<p class="noot">Meer dan ' + MAX_TREDEN_SCHERM + ' bedragen kan deze ' +
@@ -6254,6 +6232,24 @@ var InvaarRente = (function () {
           'data-tredebij="' + n + '" data-reeks="' + reeks + '">Volgend bedrag' +
           '<span class="sr-only">' + (np ? ' partnerpensioen' : ' pensioen') + '</span>' +
           ' toevoegen</button></p>';
+    }
+    /* HET AOW-DEEL VAN HET PARTNERPENSIOEN (29-11-2026, opdrachtgever). Het
+       partnerpensioen hierboven is het totaal zoals in de brief; dit veld
+       zegt welk deel daarvan AOW-compensatie niet verzekerde jaren is, in
+       euro's, vooraf 0. Alleen met een partner. Label en vindplaats van de
+       opdrachtgever ("Te vinden in 'mijn-Shellpensioen' bij
+       Nabestaandepensioen"). De calculator splitst het totaal voor de
+       berekening (`aowPctBrief`). Tot die dag een veld in procenten met een
+       lange hint; die viel weg, omdat men het AOW-deel vaak niet kent.
+       Het rekent als gewoon partnerpensioen; dat deel gaat in werkelijkheid
+       pas in als de partner 65 is. */
+    if (aowHint) {
+      uit += veld('<label for="in-upo-' + n + '-npaow">Waarvan AOW-compensatie niet verzekerde ' +
+        'jaren</label>' +
+        geldInvoer('in-upo-' + n + '-npaow', 'data-upo="' + n + '" data-soort="npaow"',
+          r.npAow === null || r.npAow === undefined ? 0 : r.npAow, null, true) +
+        '<p class="hint" id="hint-np-aow-' + n + '">Te vinden in \u2018mijn-Shellpensioen\u2019 ' +
+        'bij Nabestaandenpensioen.</p>');
     }
     return uit + '</div>';
   }
@@ -6385,7 +6381,7 @@ var InvaarRente = (function () {
        twee delen, elk op zijn eigen regel. */
     zet('kv-aowc', aow ? (aow.KV_OP !== undefined ? aow.KV_OP : aow.KV) : null);
     zet('kv-aowc-np', aow && aow.KV_NP !== undefined ? aow.KV_NP : null);
-    zet('kv-totaal', kvPensioen(sc) + (aow ? aow.KV : 0));
+    zet('kv-totaal', sc.kapitaalwaarde + (aow ? aow.KV : 0));
   }
 
   function upoVeld(id, n, soort, label, waarde, hint, eenheid, metNul) {
@@ -6510,9 +6506,9 @@ var InvaarRente = (function () {
    * en het herbouwen in `werkOpRijenBij()` dezelfde tabel opleveren.
    */
   function overzichtRijen() {
-    var rijen = alleenAow() ? '' : opRijen() + npRijen();
+    var rijen = opRijen() + npRijen();
     if (v.aowAan) {
-      rijen += overzichtRij('AOW-compensatiepensioen', v.aowJaar, 'tot-aow', 'kv-aowc');
+      rijen += overzichtRij('AOW-compensatiepensioen (aparte brief)', v.aowJaar, 'tot-aow', 'kv-aowc');
       if (aowPartnerActief()) {
         rijen += overzichtRij('Partnerpensioen AOW-compensatie', v.aowPartnerJaar,
           'tot-aow-np', 'kv-aowc-np');
@@ -6841,14 +6837,6 @@ var InvaarRente = (function () {
         '</div>';
     }
 
-    if (alleenAow()) {
-      /* Tekst van de bouwer, naar de zin hieronder. */
-      return '<h2 id="staptitel" tabindex="-1">Uw pensioen in de nieuwe regeling</h2>' +
-        '<p class="kaart-intro">Neem uit uw brief over het AOW-compensatiepensioen over wat ' +
-        esc(K.CONFIG.shortLabel) + ' verwacht voor de nieuwe pensioenregeling: het bruto ' +
-        'pensioen in het eerste jaar en het startkapitaal. Onder elk vak staat waarmee het ' +
-        'straks wordt vergeleken.</p>' + foutenBlok() + regels;
-    }
     return '<h2 id="staptitel" tabindex="-1">Uw pensioen in de nieuwe regeling</h2>' +
       '<p class="kaart-intro">Neem uit uw brief over wat ' + esc(K.CONFIG.shortLabel) +
       ' verwacht voor de nieuwe pensioenregeling: het bruto pensioen in het eerste jaar' +
@@ -6872,31 +6860,14 @@ var InvaarRente = (function () {
     var inhoud =
       datumVelden('dob', v.dob, 'Uw geboortemaand en -jaar', MAX_JAAR - 110, JONGSTE_JAAR, false, true) +
       geslachtVeld('in-g', 'geslacht', 'Uw geslacht', s.geslacht);
-    /* SINDS 26-11-2026 TELT DE BRIEF. SSPF stuurt \u00e9\u00e9n brief per polis ("U
-       heeft bij ons pensioen opgebouwd op meerdere polissen. Daarom ontvangt
-       u meerdere overzichten."). Het id blijft `in-aantal-upo`.
-
-       0 BRIEVEN (27-11-2026, opdrachtgever: "met antwoord 0 om AOW te kunnen
-       berekenen zonder partner"). Wie alleen een brief over zijn
-       AOW-compensatiepensioen heeft, rekent die alleen door. Zie
-       `alleenAow()`. De vraag staat sinds die dag v\u00f3\u00f3r de
-       partnervraag, want bij 0 vervalt die: de compensatie heeft geen
-       partnerpensioen en haar verhoging hangt niet van de partner af (zo
-       weer sinds 28-11-2026). De hint bij 0 is tekst van de bouwer. */
-    inhoud += keuzeKnoppen('in-aantal-upo', 'data-aantal', 'aantalUpo',
-      'Hoeveel brieven met een eerste berekening heeft u ontvangen voor uw pensioen?',
-      [['0', '0'], ['1', '1'], ['2', '2'], ['3', '3']], String(v.aantalUpo),
-      alleenAow()
-        ? 'U heeft alleen een brief over uw AOW-compensatiepensioen niet verzekerde jaren. ' +
-          'De calculator rekent dan alleen dat pensioen door, zonder partnerpensioen.'
-        : 'Bouwde u bij ' + K.CONFIG.shortLabel + ' pensioen op meerdere polissen op, dan ' +
-          'ontvangt u voor elke polis een aparte brief. Een aparte brief voor een ' +
-          'AOW-compensatiepensioen telt hier niet mee; daar is de vraag hieronder voor. ' +
-          'Heeft u alleen die brief, kies dan 0.');
-    if (!alleenAow()) {
-      inhoud += jaNee('in-partner', 'partner',
-        'Heeft uw partner recht op partnerpensioen na uw overlijden?', i.hasPartner);
-    }
+    /* EEN BRIEF (28-11-2026, opdrachtgever: "vergelijker UI versimpelen").
+       De vraag hoeveel brieven er zijn (1-3, later ook 0) is weg: de
+       vergelijker kent één brief voor het pensioen, met een partnerpensioen
+       als optie en daarin eventueel een AOW-deel, plus als optie de aparte
+       brief van de AOW-compensatie. Wie meer brieven heeft, rekent ze één
+       voor één. `v.aantalUpo` staat vast op 1; de lussen erover blijven. */
+    inhoud += jaNee('in-partner', 'partner',
+      'Heeft uw partner recht op partnerpensioen na uw overlijden?', i.hasPartner);
     if (i.hasPartner) {
       inhoud += '<div class="vervolg">' +
         datumVelden('dobPartner', v.dobPartner, 'Geboortemaand en -jaar van uw partner',
@@ -6938,7 +6909,20 @@ var InvaarRente = (function () {
        tussen reglementen zou verschillen. De berekening rekent al sinds
        09-11-2026 met 65 (`AOWC_INGANGSLEEFTIJD_V4`); de tekst zegt nu
        hetzelfde als de berekening. */
-    if (!alleenAow()) inhoud += jaNee('in-aow', 'aow',
+    /* MEERDERE BEDRAGEN (29-11-2026). Variant B: een vraag voor het pensioen
+       en, met een partner, een voor het partnerpensioen. Vraagteksten van de
+       opdrachtgever goedgekeurd als voorstel; de hints zijn van de bouwer. */
+    inhoud += jaNee('in-meer-op', 'meerOp',
+      'Staan er in uw brief bij de huidige regeling meerdere bedragen voor uw pensioen?', v.meerOp,
+      'Bijvoorbeeld een hoger bedrag tot een bepaalde leeftijd en een lager bedrag daarna. ' +
+      'In de brief staan die bedragen onder elkaar, met \u201ctot\u201d en \u201cvanaf\u201d. ' +
+      'Staat er \u00e9\u00e9n bedrag, kies dan Nee.');
+    if (i.hasPartner) {
+      inhoud += jaNee('in-meer-np', 'meerNp',
+        'Staan er in uw brief meerdere bedragen voor het partnerpensioen?', v.meerNp,
+        'Bijvoorbeeld een partnerpensioen dat verandert op een bepaalde leeftijd van uw partner.');
+    }
+    inhoud += jaNee('in-aow', 'aow',
       'Heeft u een AOW-compensatiepensioen niet verzekerde jaren met een eigen brief?', v.aowAan,
       'Dit is de compensatie voor jaren waarin u niet AOW-verzekerd was. Het is geen ' +
       'overbrugging tot uw AOW-leeftijd: de compensatie gaat in als u ' +
@@ -7643,9 +7627,6 @@ var InvaarRente = (function () {
     if (!tabel) return [];
     var uit = [];
     tabel.rijen.forEach(function (r) {
-      /* Bij alleen de AOW-compensatie zijn de andere regels van de kern die
-         van het pensioen dat alleen de basis geeft; zie `alleenAow()`. */
-      if (alleenAow() && r.label !== 'AOW-compensatiepensioen') return;
       var briefNa = briefWaardeVoor(r.label, v.briefUpo, v.briefAowJaar);
       if (briefNa === undefined) return;
       uit.push({label: metKnipdatum(r.label), briefNa: briefNa,
@@ -7674,44 +7655,8 @@ var InvaarRente = (function () {
       kapitaal: true,
       briefNa: compleet ? som : null,
       eigenVoor: null,
-      eigenNa: ppkPensioen(sc) + (aowU ? aowU.ppk : 0)
+      eigenNa: sc.pensioenkapitaalNaInvaren + (aowU ? aowU.ppk : 0)
     });
-    return uit;
-  }
-
-  /** Som over de UPO's van de optionele vergelijking; null als alles leeg is. */
-  function upoVglSom(soort) {
-    var som = null;
-    for (var n = 0; n < v.aantalUpo; n++) {
-      var w = v.upoVgl[n] ? v.upoVgl[n][soort] : null;
-      if (w !== null && w !== undefined && isFinite(w)) som = (som || 0) + w;
-    }
-    return som;
-  }
-
-  /** Heeft de gebruiker iets van zijn UPO's ingevuld? Dan verschijnt het blok. */
-  function heeftUpoVgl() {
-    return upoVglSom('bruto') !== null || upoVglSom('np') !== null ||
-      v.upoVglAow !== null || v.upoVglAowNp !== null;
-  }
-
-  /**
-   * De regels van de optionele UPO-vergelijking: het bedrag op 1 januari 2027
-   * uit de brief (de invoer van stap 2, eerste periode) naast dat van de UPO.
-   * Alleen het eerste bedrag: dat is wat de brief noemt.
-   */
-  function upoRegels() {
-    var i = ctrl.status().inputs;
-    var uit = [{label: 'Pensioen op ' + datumNl(K.CONFIG.invaardatum),
-      brief: nuSom('bruto'), upo: upoVglSom('bruto')}];
-    if (i.hasPartner) uit.push({label: 'Partnerpensioen', brief: nuSom('np'), upo: upoVglSom('np')});
-    if (v.aowAan) {
-      uit.push({label: 'AOW-compensatiepensioen', brief: v.aowJaar, upo: v.upoVglAow});
-      if (aowPartnerActief()) {
-        uit.push({label: 'Partnerpensioen AOW-compensatie', brief: v.aowPartnerJaar,
-          upo: v.upoVglAowNp});
-      }
-    }
     return uit;
   }
 
@@ -7726,13 +7671,6 @@ var InvaarRente = (function () {
    * van de rij wat er staat, en staat de afwijking er met zoveel woorden bij.
    */
   function dekkingsgraadBand(sc, heeftAow) {
-    /* De gevoeligheidsmatrix van de kern telt het pensioen mee dat bij 0
-       brieven alleen de basis geeft. Zij zegt dan niets over de compensatie
-       alleen; de tabel vervalt (keuze en tekst van de bouwer). */
-    if (alleenAow()) {
-      return '<p class="noot">Bij alleen een AOW-compensatiepensioen toont deze calculator ' +
-        'niet wat een andere dekkingsgraad doet.</p>';
-    }
     if (!sc.tabel) {
       return '<p class="noot">Bij een netto maandbedrag berekent de kern de gevoeligheidstabel niet. ' +
         'De bandbreedte rond de dekkingsgraad is daarom niet beschikbaar.</p>';
@@ -7832,7 +7770,6 @@ var InvaarRente = (function () {
 
     var kNa = {brief: 'brief', eigen: 'berekend', verschil: 'verschil'};
     var kGroei = {brief: 'brief', eigen: 'berekend', verschil: 'verschil in %-punten'};
-    var kUpo = {brief: 'brief', eigen: 'UPO', verschil: 'verschil', eigenIsInvoer: true};
     var naRijen = regels.map(function (x) {
       return controleRij(x.label, x.briefNa, x.eigenNa, 'euro', x.hint, kNa);
     });
@@ -7855,85 +7792,36 @@ var InvaarRente = (function () {
       return '<p class="noot">' + esc(MELDINGTEKST[m.code]
         || ('Onbekende melding: ' + m.code)) + '</p>';
     }).join('');
-
-    /* De UPO's: het blok als er iets is ingevuld, en in elk geval de knop.
-       De knop staat in een `.knoprij`, zodat hij niet op de afdruk komt; de
-       opmaak verbergt die rij bij het afdrukken. Een eigen klasse zou in
-       `styles.css` moeten, en die delen alle vier de bestanden. */
-    var metUpo = heeftUpoVgl();
-    var upoBlok = metUpo
-      ? vergelijkBlok('Huidige regeling: Brief <> UPO', 'UPO', 'Verschil',
-          upoRegels().map(function (x) {
-            return controleRij(x.label, x.brief, x.upo, 'euro', null, kUpo);
-          }))
-      : '';
-    var upoKnop = '<div class="knoprij">' +
-      '<p style="flex:1 1 100%;margin:0">' + (metUpo
-        ? 'U kunt de bedragen van uw UPO’s nog aanpassen.'
-        : 'Heeft u uw UPO’s van mei 2026 bij de hand? Dan kunt u ook nagaan of het ' +
-          'pensioen in de huidige regeling in uw brief overeenkomt met uw UPO’s.') + '</p>' +
-      '<button type="button" class="knop knop-tweede" data-nav="upo-open" id="knop-upo">' +
-      (metUpo ? 'Wijzig de bedragen van uw UPO’s' : 'Vergelijk ook met uw UPO’s') +
-      '</button></div>';
+    /* DE EERSTE ZES MAANDEN VAN 2027 (29-11-2026, opdrachtgever: "zet de noot
+       erbij"). De brief: "De eerste 6 maanden van 2027 blijft uw pensioen
+       gelijk ... Hier is ook rekening mee gehouden in de berekening." Deze
+       calculator vergelijkt op 1 januari 2027. Bij de brief van de
+       opdrachtgever: startkapitaal -0,0%, pensioen -0,5%, partnerpensioen
+       +0,1%; de schatting van dit effect is ongeveer +0,8% op het pensioen.
+       Tekst van de bouwer, iets voorzichtiger dan het voorstel: niet zeker is
+       dat de brief precies het bedrag vanaf 1 juli noemt. */
+    meldingen += '<p class="noot" id="noot-juli">Uw pensioen blijft tot 1 juli 2027 gelijk en wordt ' +
+      'daarna aangepast. De brief houdt daar rekening mee, deze calculator rekent vanaf 1 januari ' +
+      '2027. Het pensioen in de brief kan daardoor iets hoger uitkomen, ongeveer een half procent. ' +
+      'Het startkapitaal verandert er niet door.</p>';
+    /* Een partner en een eigen AOW-compensatie, maar geen AOW-deel in het
+       partnerpensioen ingevuld (29-11-2026, opdrachtgever: "5: ja"). Tekst
+       van de bouwer. */
+    var npA = (v.upo[0] || {}).npAow;
+    if (ctrl.status().inputs.hasPartner && v.aowAan && !(isFinite(npA) && npA > 0)) {
+      meldingen += '<p class="noot" id="noot-np-aow">Zit er in uw partnerpensioen een deel ' +
+        'AOW-compensatie niet verzekerde jaren en heeft u dat op stap 2 niet ingevuld? Dan komt ' +
+        'de verhoging van het partnerpensioen in de brief iets hoger uit dan hier.</p>';
+    }
 
     return '<div class="res-kop"><h2 id="staptitel" tabindex="-1">De vergelijking</h2></div>' +
       vergelijkBlok('Nieuwe regeling: Brief <> Berekend', 'Berekend', 'Verschil', naRijen) +
       vergelijkBlok('De verhoging: Brief <> Berekend', 'Berekend',
         'Verschil in %-punten', groeiRijen) +
-      upoBlok +
       meldingen +
       '<p class="rap-voetnoot">Dit is een indicatieve berekening. Aan de uitkomsten kunt u ' +
       'geen rechten ontlenen.</p>' +
-      upoKnop +
       afdrukGegevens();
-  }
-
-  /**
-   * Scherm: de bedragen van uw UPO's. Optioneel, te openen vanaf de
-   * vergelijking (besluit 26-11-2026).
-   *
-   * Per UPO het bedrag op 1 januari 2027, zoals het UPO van mei 2026 dat
-   * noemt, met eronder het bedrag uit de brief waarmee het wordt vergeleken.
-   * Eén UPO per polis, dus net zoveel als er brieven zijn. Deze bedragen gaan
-   * de berekening niet in.
-   */
-  function schermUpo() {
-    var i = ctrl.status().inputs;
-    var meer = v.aantalUpo > 1;
-    var briefRef = function (w) { return referentie('uw brief', w); };
-    var nuBruto = nuDeel('bruto'), nuNp = nuDeel('np');
-    var vak = function (id, attributen, label, waarde, ref) {
-      return veld('<label for="' + id + '">' + esc(label) + '</label>' +
-        geldInvoer(id, attributen, waarde, '€/jaar') + ref);
-    };
-    var regels = '';
-    for (var n = 0; n < v.aantalUpo; n++) {
-      var r = v.upoVgl[n] || {};
-      var vakken = vak('in-upovgl-' + n + '-bruto', 'data-upovgl="' + n + '" data-soort="bruto"',
-        'Pensioen op ' + datumNl(K.CONFIG.invaardatum), r.bruto, briefRef(nuBruto[n]));
-      if (i.hasPartner) {
-        vakken += vak('in-upovgl-' + n + '-np', 'data-upovgl="' + n + '" data-soort="np"',
-          'Partnerpensioen', r.np, briefRef(nuNp[n]));
-      }
-      regels += (meer ? '<h3 class="groep-kop">UPO ' + (n + 1) + '</h3>' : '') +
-        '<div class="bedrag-paar">' + vakken + '</div>';
-    }
-    if (v.aowAan) {
-      regels += '<h3 class="groep-kop">UPO AOW-compensatiepensioen</h3>' +
-        '<div class="bedrag-paar">' +
-        vak('in-upovgl-aow', 'data-upovglaow="op"', 'AOW-compensatiepensioen',
-          v.upoVglAow, briefRef(v.aowJaar)) +
-        (aowPartnerActief()
-          ? vak('in-upovgl-aow-np', 'data-upovglaow="np"', 'Partnerpensioen AOW-compensatie',
-              v.upoVglAowNp, briefRef(v.aowPartnerJaar))
-          : '') +
-        '</div>';
-    }
-    return '<h2 id="staptitel" tabindex="-1">De bedragen van uw UPO’s</h2>' +
-      '<p class="kaart-intro">Neem van uw UPO’s van mei 2026 het bruto bedrag per jaar ' +
-      'over dat op ' + esc(datumNl(K.CONFIG.invaardatum)) + ' geldt. Deze bedragen ' +
-      'veranderen niets aan de berekening. Ze komen in de vergelijking naast uw pensioen ' +
-      'in de huidige regeling uit uw brief.</p>' + regels;
   }
 
   /**
@@ -8030,11 +7918,8 @@ var InvaarRente = (function () {
             'bovenop. Die wordt in één keer meegegeven; de koppeling ' +
             'aan de AOW vervalt na invaren.';
         }
-        /* Bij 0 brieven is er geen ouderdomspensioen om naar te wijzen
-           (tekst van de bouwer, 27-11-2026). */
         return 'Het AOW-compensatiepensioen krijgt uit de buffer hetzelfde ' +
-          'percentage als ' + (alleenAow() ? 'een ouderdomspensioen zonder partnerpensioen'
-            : 'uw ouderdomspensioen') + '. Omdat de stijging ervan ' +
+          'percentage als uw ouderdomspensioen. Omdat de stijging ervan ' +
           'onvoorwaardelijk was toegezegd, komt daar een extra verhoging ' +
           'bovenop. Die wordt in één keer meegegeven; de koppeling ' +
           'aan de AOW vervalt na invaren.';
@@ -8165,7 +8050,10 @@ var InvaarRente = (function () {
 
   function rapportHtml(weergave) {
     return hernoemKolommen(weergave).blokken.map(function (b) {
-      if (b.soort === 'kop') return '<h3 class="rap-kop">' + esc(b.tekst) + '</h3>';
+      /* "(aparte brief)" bij de kop van de AOW-compensatie (29-11-2026,
+         opdrachtgever); op het scherm en op de afdruk. */
+      if (b.soort === 'kop') return '<h3 class="rap-kop">' +
+        esc(b.tekst.replace(/Uw AOW-compensatiepensioen$/, 'Uw AOW-compensatiepensioen (aparte brief)')) + '</h3>';
       if (b.soort === 'noot') return '<p class="rap-noot">' + esc(b.tekst) + '</p>';
       if (b.soort === 'voetnoot') return '<p class="rap-voetnoot">' + esc(b.tekst) + '</p>';
       if (b.soort === 'tabel') {
@@ -8197,34 +8085,6 @@ var InvaarRente = (function () {
    * "4." begint. Hernummert de kern haar secties, dan valt dat hier om en
    * toont dit scherm het hele rapport — zichtbaar mis, niet stilletjes fout.
    */
-  /**
-   * Het rapport zonder het pensioen dat bij 0 brieven alleen de basis geeft
-   * (`alleenAow()`, 27-11-2026). Weg gaan: de kolommen "UPO 1" en "Totaal",
-   * de noten over het ouderdomspensioen en over de twee UPO's, sectie 5
-   * (het pensioen per jaar) en de noot die naar het totaal daarvan verwijst.
-   * Herkend aan de letterlijke teksten van `rapportage.v4.ts`; wijzigen die,
-   * dan staan die delen weer zichtbaar in beeld, niet stil verkeerd.
-   */
-  function zonderPensioen(blokken) {
-    var uit = [], weg = false;
-    blokken.forEach(function (b) {
-      if (b.soort === 'kop') weg = b.tekst.indexOf('5.') === 0;
-      if (weg) return;
-      if (b.soort === 'noot' && (b.tekst.indexOf('Uit de buffer:') === 0 ||
-          b.tekst.indexOf('UPO 1:') === 0 || b.tekst.indexOf('Dit pensioen staat op een eigen UPO') === 0)) return;
-      if (b.soort === 'kolomtabel' && b.kolommen && b.kolommen.indexOf('UPO 2') > 0) {
-        var k = b.kolommen.indexOf('UPO 2');
-        uit.push(Object.assign({}, b, {kolommen: [b.kolommen[0], b.kolommen[k]],
-          rijen: b.rijen.map(function (r) {
-            return Object.assign({}, r, {waarden: [r.waarden[k - 1]]});
-          })}));
-        return;
-      }
-      uit.push(b);
-    });
-    return uit;
-  }
-
   function schermVerdeling() {
     var sc = huidigScenario();
     if (!sc) {
@@ -8232,7 +8092,6 @@ var InvaarRente = (function () {
         '<p>Er is nog geen berekening beschikbaar.</p>';
     }
     var blokken = K.rapportWeergaveV4(sc.gebruikteGegevens).blokken;
-    if (alleenAow()) blokken = zonderPensioen(blokken);
     var vanaf = 0;
     for (var i = 0; i < blokken.length; i++) {
       if (blokken[i].soort === 'kop' && blokken[i].tekst.indexOf('4.') === 0) { vanaf = i; break; }
@@ -8300,7 +8159,6 @@ var InvaarRente = (function () {
     else if (stap === 'brief') inhoud = schermBrief();
     else if (stap === 'persoonlijk') inhoud = schermGegevens(s);
     else if (stap === 'verdeling') inhoud = schermVerdeling();
-    else if (stap === 'upo') inhoud = schermUpo();
     else inhoud = schermControle();
 
     app.innerHTML = voortgang(stap) + '<section class="kaart" aria-labelledby="staptitel">' +
@@ -8365,14 +8223,6 @@ var InvaarRente = (function () {
       v.briefAowJaar = naarGetal(t.value);
     } else if (t.dataset.briefaowkapitaal !== undefined) {
       v.briefAowKapitaal = naarGetal(t.value);
-    } else if (t.dataset.upovgl !== undefined) {
-      /* De optionele UPO-bedragen; schermtoestand, de kern ziet ze niet. */
-      var nU = Number(t.dataset.upovgl);
-      if (!v.upoVgl[nU]) v.upoVgl[nU] = {bruto: null, np: null};
-      v.upoVgl[nU][t.dataset.soort] = naarGetal(t.value);
-    } else if (t.dataset.upovglaow !== undefined) {
-      if (t.dataset.upovglaow === 'np') v.upoVglAowNp = naarGetal(t.value);
-      else v.upoVglAow = naarGetal(t.value);
     } else if (t.dataset.brief) {
       briefVeld(t.dataset.brief, t.value);
     }
@@ -8386,15 +8236,12 @@ var InvaarRente = (function () {
    */
   function upoVeldGewijzigd(n, soort, ruw) {
     var r = upoRegel(n);
-    /* Het AOW-deel is een percentage met een decimaalkomma, geen bedrag: het
-       gaat niet door `naarGetal()`, dat een punt of komma als duizendtal
-       leest. De ruwe tekst blijft staan voor het scherm. */
+    var waarde = naarGetal(ruw);
     if (soort === 'npaow') {
-      r.npAowRuw = ruw;
+      r.npAow = waarde;
       upoNaarKern();
       return;
     }
-    var waarde = naarGetal(ruw);
     /* Een tredenbedrag staat in de lijst, niet als veld op de regel. De naam
        draagt de index mee, zodat er één handlerpad is voor alle bedragen van
        een UPO in plaats van een tweede naast dit. */
@@ -8720,7 +8567,7 @@ var InvaarRente = (function () {
     if (!lijf) return;
     var i = ctrl.status().inputs;
     var samen = samengevoegdProfiel('op');
-    var aantal = alleenAow() ? 0 : samen === null ? 1 : samen.length;
+    var aantal = samen === null ? 1 : samen.length;
     /* Het partnerpensioen volgt dezelfde regel, met zijn eigen aantal. */
     var samenNp = i.hasPartner && npActief() ? samengevoegdProfiel('np') : null;
     var aantalNp = !i.hasPartner ? 0 : (samenNp === null ? 1 : samenNp.length);
@@ -8740,8 +8587,7 @@ var InvaarRente = (function () {
        partner, bij een AOW-compensatie, of bij meerdere perioden. */
     var totaalRij = lijf.querySelector('tr[data-samen]');
     if (totaalRij) {
-      /* Bij alleen de AOW-compensatie is er niets op te tellen. */
-      totaalRij.hidden = alleenAow() || !(i.hasPartner || v.aowAan || aantal > 1);
+      totaalRij.hidden = !(i.hasPartner || v.aowAan || aantal > 1);
     }
   }
 
@@ -8818,11 +8664,7 @@ var InvaarRente = (function () {
       }
       return leeg ? null : t;
     };
-    /* Bij 0 brieven gaat de AOW-compensatie ook als pensioen naar de kern:
-       de kern rekent niet zonder pensioen. Dit pensioen zonder partner is
-       alleen de basis van de verhoging (`verhoudingOuderdomspensioen` in
-       `berekenAowCompensatieV353`); op de schermen staat het nergens. */
-    dispatch('brutoJaar', alleenAow() ? v.aowJaar : som('bruto'));
+    dispatch('brutoJaar', som('bruto'));
     tredenNaarKern();
     partnerNaarKern(som('np'));
     werkTotaalBij();
@@ -8945,26 +8787,6 @@ var InvaarRente = (function () {
     dispatch('partnerTreden', samen);
   }
 
-  /** Het aantal regels wijzigen; ingevulde bedragen blijven staan. */
-  function zetAantalUpo(aantal) {
-    var vanNul = v.aantalUpo === 0;
-    v.aantalUpo = aantal;
-    while (v.upo.length < aantal) v.upo.push({bruto: null, np: null, laag: null, treden: [], npTreden: []});
-    /* Bij 0 is er alleen de AOW-compensatie: die gaat aan en de partner uit.
-       De partner wordt onthouden: terug naar 1 of meer zet hem weer aan, met
-       de geboortedatum die op het scherm bleef staan (`jaNeeNaarKern`). */
-    if (aantal !== 0 && vanNul && v.partnerVoorNul) {
-      v.partnerVoorNul = false;
-      jaNeeNaarKern('partner', true);
-    }
-    if (aantal === 0) {
-      v.partnerVoorNul = v.partnerVoorNul || ctrl.status().inputs.hasPartner;
-      if (ctrl.status().inputs.hasPartner) dispatch('partner', false);
-      v.aowAan = true;
-      aowNaarKern();
-    }
-    upoNaarKern();
-  }
 
   /* De brief is referentiemateriaal: deze waarden gaan niet naar de kern. */
   function briefVeld(naam, ruw) {
@@ -9150,7 +8972,6 @@ var InvaarRente = (function () {
     if (naam === 'aowJaar' || naam === 'aowPartnerJaar') {
       v[naam] = waarde;
       aowNaarKern();
-      if (alleenAow()) { upoNaarKern(); return; }
       werkTotaalBij();
       planKapitaalwaarde();
       return;
@@ -9164,6 +8985,11 @@ var InvaarRente = (function () {
      Vervallen op 26-11-2026; zie `briefVormVraag`. */
 
   function jaNeeNaarKern(naam, aan) {
+    if (naam === 'meerOp' || naam === 'meerNp') {
+      v[naam] = aan;
+      upoNaarKern();
+      return;
+    }
     if (naam === 'aow') {
       v.aowAan = aan;
       if (!aan) v.aowJaar = null;
@@ -9217,14 +9043,13 @@ var InvaarRente = (function () {
        keert de aandacht terug naar dezelfde knop, zodat wie met het
        toetsenbord werkt zijn plaats niet kwijtraakt. */
     var keuze = e.target.closest
-      ? e.target.closest('[data-janee],[data-geslacht],[data-aantal]')
+      ? e.target.closest('[data-janee],[data-geslacht]')
       : null;
     if (keuze) {
       var terugNaar = keuze.id;
       if (keuze.dataset.janee) {
         jaNeeNaarKern(keuze.dataset.janee, keuze.dataset.waarde === 'ja');
       }
-      else if (keuze.dataset.aantal) zetAantalUpo(Number(keuze.dataset.waarde));
       else dispatch(keuze.dataset.geslacht, keuze.dataset.waarde);
       render(false);
       var zelfde = document.getElementById(terugNaar);
@@ -9285,7 +9110,6 @@ var InvaarRente = (function () {
     if (actie === 'triage-wijzig') { v.triage = null; v.fouten = []; render(true); return; }
 
     /* De optionele UPO-vergelijking (26-11-2026). */
-    if (actie === 'upo-open') { v.resultaatFase = 'upo'; v.fouten = []; render(true); return; }
 
     if (actie === 'terug') {
       /* De twee bedragenschermen delen dezelfde workflowstap; de overgang
@@ -9295,7 +9119,6 @@ var InvaarRente = (function () {
          overgangen ertussen zijn schermwerk, net als bij de bedragenschermen.
          Alleen vanaf de opbouw gaat de besturing echt een stap terug. */
       /* Het UPO-scherm hangt aan de vergelijking: terug is terug daarheen. */
-      if (huidigeStap() === 'upo') { v.resultaatFase = 'resultaat'; v.fouten = []; render(true); return; }
       if (huidigeStap() === 'resultaat') { v.resultaatFase = 'brief'; v.fouten = []; render(true); return; }
       if (huidigeStap() === 'brief') { v.resultaatFase = 'verdeling'; v.fouten = []; render(true); return; }
       if (huidigeStap() === 'verdeling') naarLaatsteBedragenscherm();
@@ -9352,7 +9175,6 @@ var InvaarRente = (function () {
         v.resultaatFase = 'brief'; v.fouten = []; render(true); return;
       }
       if (huidigeStap() === 'brief') { v.resultaatFase = 'resultaat'; v.fouten = []; render(true); return; }
-      if (huidigeStap() === 'upo') { v.resultaatFase = 'resultaat'; v.fouten = []; render(true); return; }
       var vooruit = ctrl.navigate('forward');
       if (!vooruit.ok) { v.fouten = vooruit.errors.slice(); render('fout'); return; }
       /* Stap 1 beslaat 'persoonlijk' en 'partner'. De tweede stap wordt hier
