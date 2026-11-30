@@ -21,10 +21,13 @@
 <html lang="nl">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-2CRgaN9yisa4SWqXAZD9FIa+O/5O9PEip+g3mURLQHU=' 'sha256-klSyRVACx2iswr2DZINEwm+SDuHL8uIF6DtZ+QlYOnE=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>InvaarVergelijker</title>
 <meta name="description" content="Vergelijk zelf de persoonlijke berekening van uw pensioen na het invaren en leg uw eigen uitkomst naast wat uw pensioenfonds u schreef. Rekent volledig in uw eigen browser.">
 <meta name="color-scheme" content="light">
+<script data-goatcounter="https://invaarcalculator.goatcounter.com/count"
+        async src="//gc.zgo.at/count.js"></script>
 <style>
 
 
@@ -245,6 +248,11 @@ select {
 }
 input:hover, select:hover { border-color: var(--groen-donker); }
 input[aria-invalid="true"] { border-color: var(--groen-donker); border-width: 3px; }
+
+.veld-fout {
+  margin: 0.45rem 0 0; padding: 0.5rem 0.75rem; font-weight: 700;
+  border-left: 6px solid var(--groen-donker); background: var(--groen-bleek);
+}
 
 .geld-wrap { display: flex; align-items: stretch; max-width: 22rem; }
 
@@ -2268,16 +2276,54 @@ h2 + .reeks { margin-top: 1rem; }
         function valideerInvoerV4(invoer, config) {
             const fouten = [];
             const f = (veld, code) => fouten.push({ veld, code });
+            const isObject = (w) => typeof w === 'object' && w !== null;
+            const ruw = invoer;
+            if (!isObject(ruw))
+                return [{ veld: 'invoer', code: 'ONGELDIGE_INVOER' }];
+            if (ruw.route !== 'upo' && ruw.route !== 'netto')
+                f('route', 'ONGELDIGE_INVOER');
+            if (!isObject(ruw.deelnemer))
+                f('deelnemer', 'ONGELDIGE_INVOER');
+            if (!isObject(ruw.pensioen))
+                f('pensioen', 'ONGELDIGE_INVOER');
+            for (const sleutel of ['partner', 'hoogLaag', 'aowCompensatie']) {
+                const w = ruw[sleutel];
+                if (w !== null && w !== undefined && !isObject(w))
+                    f(sleutel, 'ONGELDIGE_INVOER');
+            }
+            for (const sleutel of ['treden']) {
+                const w = ruw[sleutel];
+                if (w !== null && w !== undefined && !Array.isArray(w))
+                    f(sleutel, 'ONGELDIGE_INVOER');
+            }
+            if (fouten.length)
+                return fouten;
             if (!geldigeKalenderdatumV4(config.invaardatum))
                 f('config.invaardatum', 'ONGELDIGE_INVAARDATUM');
+            const buitenBereik = (datum) => {
+                if (!geldigeKalenderdatumV4(config.invaardatum))
+                    return false;
+                const jaar = Number(config.invaardatum.slice(0, 4)), rest = config.invaardatum.slice(4);
+                const oudste = String(jaar - 120).padStart(4, '0') + rest;
+                return !(datum < config.invaardatum && datum > oudste);
+            };
+            const geslachtGeldig = (g) => g === 'M' || g === 'V';
             if (!geldigeKalenderdatumV4(invoer.deelnemer.geboortedatum))
                 f('deelnemer.geboortedatum', 'ONGELDIGE_GEBOORTEDATUM');
+            else if (buitenBereik(invoer.deelnemer.geboortedatum))
+                f('deelnemer.geboortedatum', 'GEBOORTEDATUM_BUITEN_BEREIK');
+            if (!geslachtGeldig(invoer.deelnemer.geslacht))
+                f('deelnemer.geslacht', 'ONGELDIG_GESLACHT');
             const bruto = brutoJaarUitInvoer(invoer);
             if (!positief(bruto))
                 f('pensioen', 'ONGELDIG_BEDRAG');
             const partner = invoer.partner ?? null;
             if (partner && !geldigeKalenderdatumV4(partner.geboortedatum))
                 f('partner.geboortedatum', 'ONGELDIGE_PARTNERDATUM');
+            else if (partner && buitenBereik(partner.geboortedatum))
+                f('partner.geboortedatum', 'PARTNERDATUM_BUITEN_BEREIK');
+            if (partner && !geslachtGeldig(partner.geslacht))
+                f('partner.geslacht', 'ONGELDIG_GESLACHT_PARTNER');
             const partnerTreden = partner?.treden ?? null;
             if (partner && invoer.route === 'upo' && !partnerTreden && !positief(partner.brutoJaar))
                 f('partner.brutoJaar', 'ONGELDIG_PARTNERPENSIOEN');
@@ -3056,7 +3102,7 @@ h2 + .reeks { margin-top: 1rem; }
             return { soort: 'tabel', kop: title, rijen: items };
         }
         const naarRij = (row) => ({ label: row.label, waarden: row.values,
-            toelichting: row.hint, subrij: row.sub, totaalrij: row.total });
+            toelichting: row.hint, subrij: row.sub, totaalrij: row.total, ...(row.num ? { getal: row.num } : {}) });
         function multiTable(columns, rows) {
             return { soort: 'kolomtabel', kolommen: columns, rijen: rows.map(naarRij) };
         }
@@ -3253,12 +3299,14 @@ h2 + .reeks { margin-top: 1rem; }
             const ratio = finite(h.verhouding) ? h.verhouding : pp / kv;
             const ratioOP = finite(h.verhoudingOP) ? h.verhoudingOP : ratio;
             const ratioNP = finite(h.verhoudingNP) ? h.verhoudingNP : ratio;
-            function rijIn(rows, label, now, after, hint, total = false) {
-                rows.push({ label, values: [eur(now), eur(after), signedPct(now > 0 ? after / now - 1 : 0)], hint, total });
+            function rijIn(rows, label, now, after, hint, total = false, num) {
+                rows.push({ label, values: [eur(now), eur(after), signedPct(now > 0 ? after / now - 1 : 0)], hint, total, ...(num ? { num } : {}) });
             }
-            function annual(label, now, after, hint, total = false) {
-                rijIn(pensionRows, label, now, after, hint, total);
+            function annual(label, now, after, hint, total = false, num) {
+                rijIn(pensionRows, label, now, after, hint, total, num);
             }
+            const opNum = (index, bedrag, knipdatum = false) => ({ soort: 'pensioen', index, nu: bedrag, na: bedrag * ratioOP, ...(knipdatum ? { knipdatum: true } : {}) });
+            const npNum = (index, bedrag) => ({ soort: 'partnerpensioen', index, nu: bedrag, na: bedrag * ratioNP });
             const leeftijdTekst = (tot) => {
                 const maanden = Math.round(tot * 12), jaren = Math.floor(maanden / 12), rest = maanden % 12;
                 return jaren + ' jaar' + (rest ? ' en ' + rest + (rest === 1 ? ' maand' : ' maanden') : '');
@@ -3274,15 +3322,15 @@ h2 + .reeks { margin-top: 1rem; }
                         : vorige === undefined
                             ? 'Ouderdomspensioen tot ' + leeftijdTekst(t.tot)
                             : 'Ouderdomspensioen van ' + leeftijdTekst(vorige) + ' tot ' + leeftijdTekst(t.tot);
-                    annual(label, Math.round(t.bedrag), Math.round(t.bedrag * ratioOP));
+                    annual(label, Math.round(t.bedrag), Math.round(t.bedrag * ratioOP), undefined, false, opNum(k, t.bedrag));
                 });
             }
             else if (oudeWeg && c.brutoLaagJaar !== null) {
-                annual('Ouderdomspensioen tot de knipdatum', Math.round(c.brutoJaar), Math.round(c.brutoJaar * ratioOP));
-                annual('Ouderdomspensioen vanaf de knipdatum', Math.round(c.brutoLaagJaar), Math.round(c.brutoLaagJaar * ratioOP));
+                annual('Ouderdomspensioen tot de knipdatum', Math.round(c.brutoJaar), Math.round(c.brutoJaar * ratioOP), undefined, false, opNum(0, c.brutoJaar, true));
+                annual('Ouderdomspensioen vanaf de knipdatum', Math.round(c.brutoLaagJaar), Math.round(c.brutoLaagJaar * ratioOP), undefined, false, opNum(1, c.brutoLaagJaar, true));
             }
             else
-                annual('Ouderdomspensioen', Math.round(c.brutoJaar), Math.round(c.brutoJaar * ratioOP));
+                annual('Ouderdomspensioen', Math.round(c.brutoJaar), Math.round(c.brutoJaar * ratioOP), undefined, false, opNum(0, c.brutoJaar));
             const profP = c.profielPartner ?? null;
             if (isPartner && profP && profP.length >= 2) {
                 profP.forEach((t, k) => {
@@ -3292,20 +3340,20 @@ h2 + .reeks { margin-top: 1rem; }
                         : vorige === undefined
                             ? 'Partnerpensioen tot zijn/haar leeftijd van ' + leeftijdTekst(t.tot)
                             : 'Partnerpensioen van zijn/haar leeftijd van ' + leeftijdTekst(vorige) + ' tot ' + leeftijdTekst(t.tot);
-                    annual(label, Math.round(t.bedrag), Math.round(t.bedrag * ratioNP), 'na uw overlijden, voor uw partner');
+                    annual(label, Math.round(t.bedrag), Math.round(t.bedrag * ratioNP), 'na uw overlijden, voor uw partner', false, npNum(k, t.bedrag));
                 });
             }
             else if (isPartner && c.brutoPartnerJaar !== null)
-                annual('Partnerpensioen', Math.round(c.brutoPartnerJaar), Math.round(c.brutoPartnerJaar * ratioNP), 'na uw overlijden, voor uw partner');
+                annual('Partnerpensioen', Math.round(c.brutoPartnerJaar), Math.round(c.brutoPartnerJaar * ratioNP), 'na uw overlijden, voor uw partner', false, npNum(0, c.brutoPartnerJaar));
             if (aowUsed) {
-                rijIn(aowRows, 'AOW-compensatiepensioen', Math.round(aow.pen), Math.round(aow.pen * (1 + aow.up)));
+                rijIn(aowRows, 'AOW-compensatiepensioen', Math.round(aow.pen), Math.round(aow.pen * (1 + aow.up)), undefined, false, { soort: 'aowCompensatie', index: 0, nu: aow.pen, na: aow.pen * (1 + aow.up) });
                 if (aow.penPartner !== undefined) {
-                    rijIn(aowRows, 'Partnerpensioen AOW-compensatie', Math.round(aow.penPartner), Math.round(aow.penPartner * (1 + aow.up)));
+                    rijIn(aowRows, 'Partnerpensioen AOW-compensatie', Math.round(aow.penPartner), Math.round(aow.penPartner * (1 + aow.up)), undefined, false, { soort: 'aowCompensatiePartner', index: 0, nu: aow.penPartner, na: aow.penPartner * (1 + aow.up) });
                 }
             }
             const pensionNotes = note('Bruto bedragen bij de middelste rij van de tabel op het resultaatscherm (scherm 7).' +
                 (id.route === 'netto' ? ' U vulde een netto bedrag in; het resultaatscherm (scherm 7) toont netto bedragen.' : '') +
-                (isPartner ? ' Ouderdoms- en partnerpensioen stijgen met hetzelfde percentage: de verhoging van hun kapitaalwaarden samen.' : ''));
+                '');
             const blokken = [
                 table('1. Uw invoer', person),
                 table('2. Uitgangspunten', assumptions),
@@ -3575,11 +3623,11 @@ h2 + .reeks { margin-top: 1rem; }
                         const i = scenarioInvoer(voorbereid, config, dekkingsgraad, bijstort, methode, vingerafdruk);
                         const hoofdAntwoord = berekenResultaatProjectieV4(i, porten);
                         if (!hoofdAntwoord.ok)
-                            return { ok: false, fouten: [{ veld: `scenarios.${sleutel}.${methode}`, code: 'ONGELDIGE_FONDSBASIS' }] };
+                            return { ok: false, fouten: [{ veld: `scenarios.${sleutel}.${methode}`, code: 'BEREKENING_MISLUKT', oorzaak: 'hoofdresultaat' }] };
                         const hoofd = hoofdAntwoord.result;
                         const aanvullendAntwoord = berekenAanvullendResultaatV4(i, porten, hoofd);
                         if (!aanvullendAntwoord.ok)
-                            return { ok: false, fouten: [{ veld: `scenarios.${sleutel}.${methode}.tabel`, code: 'ONGELDIGE_FONDSBASIS' }] };
+                            return { ok: false, fouten: [{ veld: `scenarios.${sleutel}.${methode}.tabel`, code: 'BEREKENING_MISLUKT', oorzaak: 'gevoeligheidstabel' }] };
                         const aanvullend = aanvullendAntwoord.result;
                         const identiteit = {
                             revision: 0, modelFingerprint: vingerafdruk, methode,
@@ -3587,11 +3635,11 @@ h2 + .reeks { margin-top: 1rem; }
                         };
                         const commit = commitResultaatV4(identiteit, hoofd, aanvullend);
                         if (!commit.ok)
-                            return { ok: false, fouten: [{ veld: `scenarios.${sleutel}.${methode}`, code: 'ONGELDIGE_FONDSBASIS' }] };
+                            return { ok: false, fouten: [{ veld: `scenarios.${sleutel}.${methode}`, code: 'BEREKENING_MISLUKT', oorzaak: 'resultaatcontrole' }] };
                         const committed = commit.value;
                         const snapshot = maakRapportSnapshotV4(committed, rapportContext(voorbereid, config, bijstort));
                         if (!snapshot)
-                            return { ok: false, fouten: [{ veld: `scenarios.${sleutel}.${methode}.gebruikteGegevens`, code: 'ONGELDIGE_FONDSBASIS' }] };
+                            return { ok: false, fouten: [{ veld: `scenarios.${sleutel}.${methode}.gebruikteGegevens`, code: 'BEREKENING_MISLUKT', oorzaak: 'rapportgegevens' }] };
                         const tabel = tabelUit(aanvullend.matrix);
                         if (tabel && tabel.kolommen.some(k => !k.beschikbaar))
                             onderGrens = true;
@@ -4874,6 +4922,12 @@ var InvaarRente = (function () {
             'Controleer uw geboortedatum.',
         ONGELDIGE_FONDSBASIS: T_NIET_REKENEN,
         ONGELDIGE_INVAARDATUM: T_NIET_REKENEN,
+        BEREKENING_MISLUKT: T_NIET_REKENEN,
+        ONGELDIGE_INVOER: T_NIET_REKENEN,
+        ONGELDIG_GESLACHT: 'Kies man of vrouw.',
+        ONGELDIG_GESLACHT_PARTNER: 'Kies man of vrouw voor uw partner.',
+        GEBOORTEDATUM_BUITEN_BEREIK: T_GEBOORTEDATUM,
+        PARTNERDATUM_BUITEN_BEREIK: T_PARTNERDATUM,
         TREDE_AFGEKEURD: 'Een van uw bedragen kan zo niet worden gebruikt. ' +
             'Hierboven staat bij dat bedrag wat eraan moet veranderen.',
         TREDE_ONVOLLEDIG: 'Een van uw bedragen is nog niet volledig. Vul bij elk ' +
@@ -4940,6 +4994,7 @@ var InvaarRente = (function () {
         bedragenFase: 'nu',
         resultaatFase: 'verdeling',
         tijd: { soort: 'pensioen', inflatie: 2.0, cvp: 1.8 },
+        ongeldig: {},
         overlay: null,
         uitlegGelezen: false,
         triage: null
@@ -5156,11 +5211,14 @@ var InvaarRente = (function () {
     }
     function geldInvoer(id, attributen, waarde, eenheid, metNul) {
         var tekenId = id + '-eenheid';
+        var ruw = v.ongeldig[id];
+        var fout = ruw !== undefined;
         return '<span class="geld-wrap">' +
             '<span class="geld-teken" id="' + tekenId + '">' + esc(eenheid || '\u20ac/jaar') + '</span>' +
             '<input type="text" id="' + id + '" ' + attributen + ' inputmode="numeric" ' +
-            'aria-describedby="' + tekenId + '" ' +
-            'autocomplete="off" value="' + esc(metNul && waarde === 0 ? '0' : toonBedrag(waarde)) + '"></span>';
+            'aria-describedby="' + tekenId + '" ' + (fout ? 'aria-invalid="true" ' : '') +
+            'autocomplete="off" value="' + esc(fout ? ruw : metNul && waarde === 0 ? '0' : toonBedrag(waarde)) + '"></span>' +
+            (fout ? veldFoutHtml(id, BEDRAG_FOUT) : '');
     }
     function toonBedrag(waarde) {
         if (!(waarde !== null && waarde !== undefined && isFinite(waarde) && waarde > 0))
@@ -5169,15 +5227,45 @@ var InvaarRente = (function () {
         var heel = delen[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
         return delen.length > 1 ? heel + ',' + delen[1] : heel;
     }
+    var BEDRAG_VORM = /^(?:\u20ac\s*)?(\d{1,3}(?:[.\u00a0\u202f ]\d{3})+|\d+)(?:,(?:00|-{1,2}|\u2013|\u2014)?)?$/;
     function naarGetal(ruw) {
-        var tekst = String(ruw);
-        if (/[-−–—]\s*\d/.test(tekst))
+        var tekst = String(ruw === null || ruw === undefined ? '' : ruw).trim();
+        var m = BEDRAG_VORM.exec(tekst);
+        if (!m)
             return null;
-        var schoon = tekst.replace(/[^0-9.,]/g, '').replace(/\./g, '').replace(',', '.');
-        if (schoon === '')
-            return null;
-        var n = Number(schoon);
+        var n = Number(m[1].replace(/[.\u00a0\u202f ]/g, ''));
         return isFinite(n) ? n : null;
+    }
+    function bedragOngeldig(ruw) {
+        var tekst = String(ruw === null || ruw === undefined ? '' : ruw).trim();
+        return tekst !== '' && naarGetal(tekst) === null;
+    }
+    var BEDRAG_FOUT = 'Dit is geen geldig bedrag. Vul een bedrag in hele euro\u2019s in, bijvoorbeeld 40.000.';
+    var DG_FOUT = 'Dit is geen geldige dekkingsgraad. Vul een percentage in, bijvoorbeeld 139,8.';
+    function veldFoutHtml(id, tekst) {
+        return '<p class="veld-fout" id="' + id + '-fout" role="alert">' + esc(tekst) + '</p>';
+    }
+    function merkVeld(t) {
+        var isDg = t.id === 'in-brief-dg';
+        if (!isDg && !(t.parentNode && t.parentNode.className === 'geld-wrap'))
+            return;
+        var fout = isDg ? (String(t.value).trim() !== '' && dgUitTekst(t.value) === null) : bedragOngeldig(t.value);
+        var oud = document.getElementById(t.id + '-fout');
+        if (fout) {
+            v.ongeldig[t.id] = t.value;
+            t.setAttribute('aria-invalid', 'true');
+            if (!oud)
+                t.parentNode.insertAdjacentHTML('afterend', veldFoutHtml(t.id, isDg ? DG_FOUT : BEDRAG_FOUT));
+        }
+        else {
+            delete v.ongeldig[t.id];
+            t.removeAttribute('aria-invalid');
+            if (oud)
+                oud.parentNode.removeChild(oud);
+        }
+    }
+    function eersteOngeldigeVeld() {
+        return app.querySelector('.geld-wrap input[aria-invalid="true"]');
     }
     function geldVeld(id, veldnaam, label, waarde, stap, hint, eenheid, klasse) {
         return veld('<label for="' + id + '">' + esc(label) + '</label>' +
@@ -5582,7 +5670,9 @@ var InvaarRente = (function () {
                 '<span class="geld-teken" id="in-brief-dg-eenheid">%</span>' +
                 '<input type="text" id="in-brief-dg" data-brief="dg" inputmode="decimal" ' +
                 'aria-describedby="in-brief-dg-eenheid" ' +
+                (v.ongeldig['in-brief-dg'] !== undefined ? 'aria-invalid="true" ' : '') +
                 'autocomplete="off" value="' + esc(v.brief.dg) + '"></span>' +
+                (v.ongeldig['in-brief-dg'] !== undefined ? veldFoutHtml('in-brief-dg', DG_FOUT) : '') +
                 '<p class="hint">Volgens uw brief telt voor de definitieve berekening de ' +
                 'dekkingsgraad op 31 december 2026 mee.</p>') +
             veld('<label for="in-rts">Rentetermijnstructuur (RTS) van DNB</label>' +
@@ -5631,60 +5721,30 @@ var InvaarRente = (function () {
             t += w; });
         return t;
     }
-    function briefSleutels(sc) {
-        if (!sc)
-            return {};
-        if (v.briefSleutelMemo && v.briefSleutelMemo.sc === sc)
-            return v.briefSleutelMemo.uit;
-        var tabel = pensioenTabel(sc), uit = {}, op = 0, np = 0;
-        if (tabel) {
-            tabel.rijen.forEach(function (r) {
-                var soort = soortVanRegel(r.label);
-                if (soort === 'pensioen') {
-                    uit[r.label] = op === 0 ? 'bruto' : op === 1 ? 'laag' : 'op' + op;
-                    op++;
-                }
-                else if (soort === 'partnerpensioen') {
-                    uit[r.label] = np === 0 ? 'np' : np === 1 ? 'npLaag' : 'np' + np;
-                    np++;
-                }
-            });
-        }
-        v.briefSleutelMemo = { sc: sc, uit: uit };
-        return uit;
-    }
-    function briefVakkenVoor(sc, soort) {
-        var tabel = sc ? pensioenTabel(sc) : null, sl = briefSleutels(sc), uit = [];
-        if (!tabel)
-            return uit;
-        tabel.rijen.forEach(function (r) {
-            if (soortVanRegel(r.label) === soort && sl[r.label])
-                uit.push({ sleutel: sl[r.label], regel: r });
-        });
-        return uit;
-    }
-    function npSoort(label) {
-        if (label === 'Partnerpensioen')
-            return 'np';
-        var t = ctrl.status().inputs.partnerTreden;
-        if (!t || t.length !== 2)
+    function briefSleutelVan(getal) {
+        if (!getal)
             return undefined;
-        if (label.indexOf('Partnerpensioen tot ') === 0)
-            return 'np';
-        if (label.indexOf('Partnerpensioen vanaf ') === 0)
-            return 'npLaag';
+        var k = getal.index;
+        if (getal.soort === 'pensioen')
+            return k === 0 ? 'bruto' : k === 1 ? 'laag' : 'op' + k;
+        if (getal.soort === 'partnerpensioen')
+            return k === 0 ? 'np' : k === 1 ? 'npLaag' : 'np' + k;
         return undefined;
     }
-    function npPeriodeNamen(sc) {
-        var tabel = sc ? pensioenTabel(sc) : null, uit = {};
+    function regelsVanSoort(sc, soort) {
+        var tabel = sc ? pensioenTabel(sc) : null;
         if (!tabel)
-            return null;
-        tabel.rijen.forEach(function (r) {
-            var soort = r.label === 'Partnerpensioen' ? undefined : npSoort(r.label);
-            if (soort)
-                uit[soort] = r.label;
+            return [];
+        return tabel.rijen.filter(function (r) { return r.getal && r.getal.soort === soort; });
+    }
+    function briefVakkenVoor(sc, soort) {
+        return regelsVanSoort(sc, soort).map(function (r) {
+            return { sleutel: briefSleutelVan(r.getal), regel: r };
         });
-        return uit.np && uit.npLaag ? uit : null;
+    }
+    function npPeriodeNamen(sc) {
+        var regels = regelsVanSoort(sc, 'partnerpensioen');
+        return regels.length === 2 ? { np: regels[0].label, npLaag: regels[1].label } : null;
     }
     function naDoelen(sc) {
         var na = sc ? naInvaren(sc) : {};
@@ -5728,7 +5788,7 @@ var InvaarRente = (function () {
         });
         var opVakken = briefVakkenVoor(sc, 'pensioen');
         var npVakken = i.hasPartner ? briefVakkenVoor(sc, 'partnerpensioen') : [];
-        var opPerioden = opVakken.length > 2 || (opVakken.length === 2 && opVakken[0].regel.label.indexOf('de knipdatum') < 0);
+        var opPerioden = opVakken.length > 2 || (opVakken.length === 2 && !opVakken[0].regel.getal.knipdatum);
         var regels = '';
         for (var n = 0; n < v.aantalUpo; n++) {
             var r = v.briefUpo[n] || {};
@@ -5838,15 +5898,16 @@ var InvaarRente = (function () {
         var perDg = v.resultaat.scenarios[sleutel];
         return perDg ? perDg[METHODE] : null;
     }
-    function briefDg() {
-        var ruw = String(v.brief.dg).replace(/[^0-9.,]/g, '').replace(',', '.').trim();
-        if (ruw === '')
+    function dgUitTekst(ruw) {
+        var tekst = String(ruw === null || ruw === undefined ? '' : ruw).trim();
+        if (!/^\d{1,4}(?:[.,]\d{1,3})?\s*%?$/.test(tekst))
             return null;
-        var p = Number(ruw);
+        var p = Number(tekst.replace('%', '').trim().replace(',', '.'));
         if (!isFinite(p) || p <= 0)
             return null;
         return Math.round(p * 1000) / 100000;
     }
+    function briefDg() { return dgUitTekst(v.brief.dg); }
     function dgTekst() {
         var dg = briefDg();
         if (dg === null)
@@ -6022,7 +6083,10 @@ var InvaarRente = (function () {
                 'blijft op uw eigen computer. Het wordt niet naar een server verstuurd, niet ' +
                 'opgeslagen, niet met anderen gedeeld en niet gebruikt voor analyse of profilering. ' +
                 'Het rekenen gebeurt in programmacode die met de pagina is meegestuurd. Sluit u het ' +
-                'tabblad of de browser, dan zijn alle gegevens weg.'), true) +
+                'tabblad of de browser, dan zijn alle gegevens weg. ' +
+                'Alleen wanneer u zelf kiest om uw uitkomst per e-mail te delen, gaan de percentages ' +
+                'en uw geboortemaand en -jaar naar uw e-mailprogramma. U bepaalt zelf of u het ' +
+                'bericht verstuurt.'), true) +
             privKaart('Geen cookies, geen profilering', esc('De calculator plaatst geen cookies en bewaart niets in uw browser. Er worden geen ' +
                 'persoonsgegevens verzameld, geen profielen opgebouwd, en u wordt niet over websites ' +
                 'heen gevolgd. Voor het tellen van het aantal bezoeken gebruikt de pagina wel een ' +
@@ -6110,17 +6174,15 @@ var InvaarRente = (function () {
             ingevuld: true
         };
     }
-    function briefWaardeVoor(label, rijen, aowWaarde) {
-        var sleutel = briefSleutels(huidigScenario())[label];
+    function briefWaardeVoor(regel, rijen, aowWaarde) {
+        var getal = regel.getal;
+        if (!getal)
+            return undefined;
+        var sleutel = briefSleutelVan(getal);
         if (sleutel)
             return briefSom(sleutel, rijen);
-        if (label === 'AOW-compensatiepensioen')
+        if (getal.soort === 'aowCompensatie')
             return aowErin() ? undefined : aowWaarde;
-        if (label === 'Totaal dat u ontvangt') {
-            if (aowErin())
-                return undefined;
-            return briefSom('bruto', rijen);
-        }
         return undefined;
     }
     function pensioenTabel(sc) {
@@ -6138,12 +6200,14 @@ var InvaarRente = (function () {
         var tabel = pensioenTabel(sc), uit = {};
         if (!tabel)
             return uit;
-        var sl = briefSleutels(sc);
         tabel.rijen.forEach(function (r) {
-            var w = naarGetal(r.waarden[1]);
-            if (sl[r.label])
-                uit[sl[r.label]] = w;
-            if (r.label === 'AOW-compensatiepensioen')
+            if (!r.getal)
+                return;
+            var w = Math.round(r.getal.na);
+            var sleutel = briefSleutelVan(r.getal);
+            if (sleutel)
+                uit[sleutel] = w;
+            if (r.getal.soort === 'aowCompensatie')
                 uit.aow = w;
         });
         return uit;
@@ -6173,11 +6237,11 @@ var InvaarRente = (function () {
             return [];
         var uit = [];
         tabel.rijen.forEach(function (r) {
-            var briefNa = briefWaardeVoor(r.label, v.briefUpo, v.briefAowJaar);
+            var briefNa = briefWaardeVoor(r, v.briefUpo, v.briefAowJaar);
             if (briefNa === undefined)
                 return;
-            uit.push({ label: metKnipdatum(r.label), briefNa: briefNa,
-                eigenVoor: naarGetal(r.waarden[0]), eigenNa: naarGetal(r.waarden[1]) });
+            uit.push({ label: metKnipdatum(r.label), soort: r.getal.soort, index: r.getal.index, briefNa: briefNa,
+                eigenVoor: r.getal.nu, eigenNa: Math.round(r.getal.na), eigenNaExact: r.getal.na });
         });
         var aowU = sc.tussenresultaten.aowUitkomst;
         var som = 0, compleet = true;
@@ -6268,7 +6332,7 @@ var InvaarRente = (function () {
             return controleRij(x.label, x.briefNa, x.eigenNa, 'euro', x.hint, kNa);
         });
         var groeiRijen = regels.filter(function (x) { return !x.kapitaal; }).map(function (x) {
-            return controleRij(x.label, groei(x.eigenVoor, x.briefNa), groei(x.eigenVoor, x.eigenNa), 'pct', x.hint, kGroei);
+            return controleRij(x.label, groei(x.eigenVoor, x.briefNa), groei(x.eigenVoor, x.eigenNaExact), 'pct', x.hint, kGroei);
         });
         var meldingen = r.meldingen.map(function (m) {
             if (m.code === 'KNIP_VOOR_INVAARDATUM') {
@@ -6297,34 +6361,22 @@ var InvaarRente = (function () {
             'geen rechten ontlenen.</p>' +
             afdrukGegevens();
     }
-    function soortVanRegel(label) {
-        if (label.indexOf('Partnerpensioen AOW-compensatie') === 0)
-            return null;
-        if (label.indexOf('Ouderdomspensioen') === 0)
-            return 'pensioen';
-        if (label.indexOf('Partnerpensioen') === 0)
-            return 'partnerpensioen';
-        if (label === 'AOW-compensatiepensioen')
-            return 'aowCompensatie';
-        return null;
-    }
     function eersteRegelPerSoort(sc) {
         var tabel = sc ? pensioenTabel(sc) : null;
         var uit = {};
         if (!tabel)
             return uit;
         tabel.rijen.forEach(function (r) {
-            var soort = soortVanRegel(r.label);
-            if (!soort || uit[soort])
+            var g = r.getal;
+            if (!g || g.soort === 'aowCompensatiePartner' || uit[g.soort])
                 return;
-            var voor = naarGetal(r.waarden[0]);
-            if (!(voor > 0))
+            if (!(g.nu > 0))
                 return;
-            var b = briefWaardeVoor(r.label, v.briefUpo, v.briefAowJaar);
-            if (soort === 'aowCompensatie' && b === undefined)
+            var b = briefWaardeVoor(r, v.briefUpo, v.briefAowJaar);
+            if (g.soort === 'aowCompensatie' && b === undefined)
                 return;
-            uit[soort] = { label: metKnipdatum(r.label), eigenVoor: voor, eigenNa: naarGetal(r.waarden[1]),
-                briefNa: typeof b === 'number' && isFinite(b) ? b : null };
+            uit[g.soort] = { label: metKnipdatum(r.label), eigenVoor: g.nu, eigenNa: Math.round(g.na),
+                eigenNaExact: g.na, briefNa: typeof b === 'number' && isFinite(b) ? b : null };
         });
         return uit;
     }
@@ -6350,7 +6402,7 @@ var InvaarRente = (function () {
         Object.keys(perSoort).forEach(function (s) {
             var x = perSoort[s];
             brief[s] = groei(x.eigenVoor, x.briefNa);
-            eigen[s] = groei(x.eigenVoor, x.eigenNa);
+            eigen[s] = groei(x.eigenVoor, x.eigenNaExact);
         });
         var soorten = INDEXATIE_SOORTEN.filter(function (s) { return s.sleutel in eigen; });
         if (!soorten.length)
@@ -6418,7 +6470,7 @@ var InvaarRente = (function () {
         regels.forEach(function (x) {
             if (x.kapitaal)
                 return;
-            r.push('- ' + x.label + ': ' + pv(groei(x.eigenVoor, x.briefNa)) + ' / ' + pv(groei(x.eigenVoor, x.eigenNa)));
+            r.push('- ' + x.label + ': ' + pv(groei(x.eigenVoor, x.briefNa)) + ' / ' + pv(groei(x.eigenVoor, x.eigenNaExact)));
         });
         var sc = huidigScenario();
         if (sc) {
@@ -6712,7 +6764,7 @@ var InvaarRente = (function () {
             return null;
         var uitBrief = regel.briefNa !== null && regel.briefNa !== undefined && isFinite(regel.briefNa) &&
             regel.briefNa > 0;
-        var nieuw0 = uitBrief ? regel.briefNa : regel.eigenNa;
+        var nieuw0 = uitBrief ? regel.briefNa : regel.eigenNaExact;
         if (!(nieuw0 > 0))
             return null;
         var np = soort === 'partnerpensioen';
@@ -7000,6 +7052,8 @@ var InvaarRente = (function () {
         else if (t.dataset.tijd) {
             werkTijdBij(t.dataset.tijd, t.value);
         }
+        if (t.tagName === 'INPUT' && t.type === 'text')
+            merkVeld(t);
     });
     function upoVeldGewijzigd(n, soort, ruw) {
         var r = upoRegel(n);
@@ -7549,6 +7603,10 @@ var InvaarRente = (function () {
         }
         var weg = e.target.closest ? e.target.closest('[data-tredeweg]') : null;
         if (weg) {
+            Object.keys(v.ongeldig).forEach(function (id) {
+                if (/^in-(np)?trede-/.test(id))
+                    delete v.ongeldig[id];
+            });
             var deel = weg.dataset.tredeweg.split('-');
             var reeksWeg = weg.dataset.reeks === 'np' ? 'np' : 'op';
             tredenVan(upoRegel(Number(deel[0])), reeksWeg).splice(Number(deel[1]), 1);
@@ -7635,6 +7693,11 @@ var InvaarRente = (function () {
             return;
         }
         if (actie === 'verder') {
+            var ongeldigVeld = eersteOngeldigeVeld();
+            if (ongeldigVeld) {
+                ongeldigVeld.focus();
+                return;
+            }
             if (huidigeStap() === 'nu') {
                 if (!reeksGeldig()) {
                     v.fouten = [eersteTredeProbleem() !== null
