@@ -21,7 +21,7 @@
 <html lang="nl">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-2CRgaN9yisa4SWqXAZD9FIa+O/5O9PEip+g3mURLQHU=' 'sha256-klSyRVACx2iswr2DZINEwm+SDuHL8uIF6DtZ+QlYOnE=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-2CRgaN9yisa4SWqXAZD9FIa+O/5O9PEip+g3mURLQHU=' 'sha256-RGD1FIVndSUSyegdIHxpFYP/1q5Udo3Z1R0KwSj2tLI=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>InvaarVergelijker</title>
 <meta name="description" content="Vergelijk zelf de persoonlijke berekening van uw pensioen na het invaren en leg uw eigen uitkomst naast wat uw pensioenfonds u schreef. Rekent volledig in uw eigen browser.">
@@ -474,13 +474,23 @@ table.rap tr.tot th, table.rap tr.tot td { border-top: 2px solid var(--groen-mid
 .deel-blok { margin: 1.5rem 0 1rem; padding-top: 1rem; border-top: 2px solid var(--groen-licht); }
 .deel-blok h3 { margin: 0 0 0.4rem; }
 .knop-mail { display: inline-flex; align-items: center; text-decoration: none; }
-@media print { .deel-blok { display: none; } }
+.deel-knoppen { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 0.75rem 0 0; }
+
+.afdruk-extra { display: none; }
+@media print {
+  .deel-blok { display: none; }
+  .afdruk-extra { display: block; }
+}
 
 .tijd-schuiven { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.5rem; margin-top: 0.5rem; }
 .tijd-schuiven .hint { margin-top: 0.25rem; }
 .tijd-kop { margin-bottom: 1.25rem; }
 .tijd-schuif-kop { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; }
 .tijd-schuif-kop label { font-weight: 700; }
+
+@media (min-width: 40.01rem) {
+  .tijd-schuif-kop { min-height: 3.3em; align-items: flex-end; }
+}
 .tijd-schuif-kop output { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tijd-schuif { width: 100%; min-height: 2.75rem; accent-color: var(--groen-donker); margin: 0.25rem 0 0; }
 .tijd-kaart {
@@ -523,12 +533,21 @@ table.tijd-tabel th[scope="row"], table.tijd-tabel thead th:first-child { text-a
     display: block; page-break-before: always; break-before: page;
     margin-top: 0; padding-top: 0;
   }
+  
+  .afdruk-deel { page-break-before: always; break-before: page; }
+  .afdruk-deel > h2 { font-size: 1.15rem; margin: 0 0 0.3cm; }
+  .afdruk-soort { font-size: 1.05rem; margin: 0.5cm 0 0.2cm; page-break-after: avoid; break-after: avoid; }
+  
+  .afdruk-tijd { page-break-inside: avoid; break-inside: avoid; }
+  .afdruk-aannames { margin: 0 0 0.3cm; font-size: 10pt; }
   .afdruk-kop h2 { font-size: 1.15rem; margin: 0 0 0.3cm; }
   .afdruk-kop p { margin: 0 0 0.4cm; font-size: 10pt; }
   .afdruk-kop th[scope="row"] { font-weight: 400; width: 55%; }
   .romp { max-width: none; padding: 0.5cm 0; }
   .kaart { border: 0; padding: 0; }
   table.data, table.rap { page-break-inside: auto; }
+  
+  table.dg-tabel { page-break-inside: avoid; break-inside: avoid; }
   tr, .noot { page-break-inside: avoid; }
   .rap-kop { page-break-after: avoid; }
   a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 9pt; }
@@ -603,8 +622,7 @@ h2 + .reeks { margin-top: 1rem; }
       <p class="kop-waarschuwing">Geen product van of namens SSPF of Shell</p>
     </div>
     <span class="kop-knoppen">
-            <button type="button" class="knop-kop" id="knop-afdruk">Afdrukken</button>
-      <button type="button" class="knop-kop" id="knop-privacy">Privacy</button>
+            <button type="button" class="knop-kop" id="knop-privacy">Privacy</button>
       <button type="button" class="knop-kop" id="knop-disclaimer">Disclaimer</button>
     </span>
   </div>
@@ -4966,6 +4984,7 @@ var InvaarRente = (function () {
     var DAG_ONBEKEND = '15';
     var JONGSTE_JAAR = MAX_JAAR - JONGSTE_LEEFTIJD - 1;
     var JONGSTE_DATUM = '31 december ' + JONGSTE_JAAR;
+    var TIJD_STANDAARD = { inflatie: 3.0, cvp: 2.0 };
     var v = {
         dagGewist: null,
         dob: { dag: DAG_ONBEKEND, maand: '', jaar: '' },
@@ -4993,10 +5012,9 @@ var InvaarRente = (function () {
         fase: 'brief',
         bedragenFase: 'nu',
         resultaatFase: 'verdeling',
-        tijd: { soort: 'pensioen', inflatie: 2.0, cvp: 1.8 },
+        tijd: { soort: 'pensioen', inflatie: TIJD_STANDAARD.inflatie, cvp: TIJD_STANDAARD.cvp },
         ongeldig: {},
         overlay: null,
-        uitlegGelezen: false,
         triage: null
     };
     var ctrl = K.maakInputControllerV4({
@@ -5952,57 +5970,47 @@ var InvaarRente = (function () {
         v.fouten = [];
         return true;
     }
-    function schermUitleg() {
-        var delen = [
-            ['Wat u nu ontvangt', 'U vult uw gegevens in en uw pensioen in de huidige ' +
-                    'regeling, zoals het in uw brief staat.'],
-            ['Wat de calculator ervan maakt', 'Met een dekkingsgraad die u kiest, berekent ' +
-                    'de calculator uw pensioen na het invaren.'],
-            ['Wat ' + K.CONFIG.shortLabel + ' ervan maakt', 'U neemt de bedragen voor de nieuwe ' +
-                    'regeling uit uw brief over en ziet ze regel voor regel naast de berekende bedragen ' +
-                    'staan. Heeft u uw UPO’s van mei 2026 bij de hand, dan kunt u die er ook naast leggen.']
-        ];
-        return '<h2 id="staptitel" tabindex="-1">Vergelijk zelf de berekening van ' +
-            esc(K.CONFIG.shortLabel) + '</h2>' +
-            '<p class="scherm-advies">Gebruik bij voorkeur een computer of tablet. ' +
-            'Op een telefoon werkt deze calculator ook, maar minder overzichtelijk.</p>' +
-            '<p class="kaart-intro">In november 2026 stuurt ' + esc(K.CONFIG.shortLabel) +
-            ' u een eerste persoonlijke berekening van uw pensioen na het invaren; in het ' +
-            'voorjaar van 2027 volgt de definitieve berekening. Deze calculator rekent zelf ' +
-            'uit wat uw pensioen na het invaren wordt en legt beide uitkomsten naast elkaar. ' +
-            'De berekening gebruikt alleen openbare gegevens.</p>' +
-            (IS_INDEXATIEMETHODE
-                ? '<p class="kaart-intro">Deze versie rekent met de regel die ' +
-                    esc(K.CONFIG.shortLabel) + ' zelf beschrijft in de brochure ' +
-                    '“Over uw nieuwe pensioen” (pagina 27): bij het invaren krijgt ' +
-                    'iedereen eenmalig een deel van de buffer toebedeeld, waardoor de ' +
-                    'pensioenen direct stijgen met “zo’n 70-100% van de verwachte ' +
-                    'toekomstige indexaties”. Hoe groot dat deel is, hangt af van de ' +
-                    'dekkingsgraad.</p>'
-                : '') +
-            '<h3 class="rap-kop">Zo werkt het</h3>' +
-            '<ol class="stappen-uitleg">' +
-            delen.map(function (d) {
-                return '<li><strong>' + esc(d[0]) + '.</strong> ' + esc(d[1]) + '</li>';
-            }).join('') +
-            '</ol>' +
-            '<p>De calculator toont de verschillen. Wat ze voor u betekenen en wat u ' +
-            'ermee wilt doen, is persoonlijk.</p>' +
-            '<div class="knoprij"><button type="button" class="knop knop-volgende" ' +
-            'data-nav="uitleg-verder">Verder</button></div>';
-    }
-    function schermTriage() {
+    function schermOpening() {
         var criteria = [
             'U ontvangt nu al pensioen van ' + K.CONFIG.shortLabel +
                 ' uit uw eigen dienstverband',
             'U bent geboren op of v\u00f3\u00f3r ' + JONGSTE_DATUM,
             'U heeft uw brieven met de eerste berekening van november 2026 bij de hand'
         ];
-        return '<h2 id="staptitel" tabindex="-1">Voor wie is deze calculator geschikt?</h2>' +
+        var doorloop = 'U vult uw gegevens, een dekkingsgraad en de bedragen uit uw brief in en ziet dan ' +
+            (IS_INDEXATIEMETHODE
+                ? 'de opbouw van uw verhoging en de vergelijking met uw brief.'
+                : 'de opbouw van uw verhoging, de verhoging omgerekend naar indexatie en een ' +
+                    'vergelijking van het oude en nieuwe pensioen in de tijd. Die vergelijking in de ' +
+                    'tijd is een benadering, met twee aannames die u zelf instelt: de gemiddelde ' +
+                    'inflatie en het jaarresultaat van het fonds v\u00f3\u00f3r toedeling.');
+        return '<h2 id="staptitel" tabindex="-1">Vergelijk zelf de berekening van ' +
+            esc(K.CONFIG.shortLabel) + '</h2>' +
+            '<p class="scherm-advies">Gebruik bij voorkeur een computer of tablet. ' +
+            'Op een telefoon werkt deze calculator ook, maar minder overzichtelijk.</p>' +
+            '<p class="kaart-intro">In november 2026 heeft ' + esc(K.CONFIG.shortLabel) +
+            ' een eerste persoonlijke berekening van uw pensioen na het invaren beschikbaar ' +
+            'gesteld; in het ' +
+            'voorjaar van 2027 volgt de definitieve berekening. Deze calculator rekent zelf ' +
+            'uit wat uw pensioen na het invaren wordt en legt beide uitkomsten naast elkaar. ' +
+            'De berekening gebruikt alleen openbare gegevens.</p>' +
+            (IS_INDEXATIEMETHODE
+                ? '<p class="kaart-intro">Deze versie rekent met de regel die ' +
+                    esc(K.CONFIG.shortLabel) + ' zelf beschrijft in de brochure ' +
+                    '\u201cOver uw nieuwe pensioen\u201d (pagina 27): bij het invaren krijgt ' +
+                    'iedereen eenmalig een deel van de buffer toebedeeld, waardoor de ' +
+                    'pensioenen direct stijgen met \u201czo\u2019n 70-100% van de verwachte ' +
+                    'toekomstige indexaties\u201d. Hoe groot dat deel is, hangt af van de ' +
+                    'dekkingsgraad.</p>'
+                : '') +
+            '<p id="opening-doorloop"><strong>Zo werkt het.</strong> ' + esc(doorloop) + '</p>' +
+            '<p>De calculator toont de verschillen. Wat ze voor u betekenen en wat u ' +
+            'ermee wilt doen, is persoonlijk.</p>' +
+            '<h3 class="rap-kop" id="opening-voorwie">Voor wie is deze calculator geschikt?</h3>' +
             foutenBlok() +
             '<ul class="triage-criteria">' +
             criteria.map(function (c) {
-                return '<li><span class="vink" aria-hidden="true">✓</span>' + esc(c) + '</li>';
+                return '<li><span class="vink" aria-hidden="true">\u2713</span>' + esc(c) + '</li>';
             }).join('') +
             '</ul>' +
             '<fieldset class="triage-vraag">' +
@@ -6014,9 +6022,7 @@ var InvaarRente = (function () {
             (v.triage === 'nee' ? ' checked' : '') + ' data-triage>' +
             '<span><span class="keuze-titel">Nee, dit klopt niet</span></span></label>' +
             '</fieldset>' +
-            '<div class="knoprij">' +
-            '<button type="button" class="knop knop-vorige" data-nav="uitleg-terug">Vorige</button>' +
-            '<button type="button" class="knop knop-volgende" ' +
+            '<div class="knoprij"><button type="button" class="knop knop-volgende" ' +
             'data-nav="triage-verder">Volgende</button></div>';
     }
     function schermNietGeschikt() {
@@ -6029,11 +6035,11 @@ var InvaarRente = (function () {
             esc(K.CONFIG.shortLabel) + ' kan uw pensioen op zijn vroegst op uw ' +
             JONGSTE_LEEFTIJD + 'e ingaan, dus op die datum kan het nog niet lopen. ' +
             'De calculator rekent met een pensioen dat al loopt. Verandert het bedrag later ' +
-            'op een leeftijd die op uw UPO staat, dan vult u dat op stap 2 in; dat geldt ook ' +
+            'op een leeftijd die in uw brief staat, dan vult u dat op stap 2 in; dat geldt ook ' +
             'voor het partnerpensioen. Naar een AOW-compensatiepensioen niet verzekerde jaren ' +
             'vraagt de calculator op stap 1.</p>' +
-            '<p>Verandert uw pensioen op een manier die niet als bedrag vanaf een leeftijd op ' +
-            'uw UPO staat, dan klopt de uitkomst niet. Dat geldt ook wanneer u geen pensioen van ' +
+            '<p>Verandert uw pensioen op een manier die niet als bedrag vanaf een leeftijd in ' +
+            'uw brief staat, dan klopt de uitkomst niet. Dat geldt ook wanneer u geen pensioen van ' +
             esc(K.CONFIG.shortLabel) + ' ontvangt of onder een andere regeling valt.</p>' +
             '<p>Ook wanneer u pensioen van ' + esc(K.CONFIG.shortLabel) +
             ' ontvangt doordat uw partner of ouder is overleden, of wegens ' +
@@ -6293,7 +6299,7 @@ var InvaarRente = (function () {
         return '<h3 class="rap-kop">Wat een andere dekkingsgraad doet met deze berekening</h3>' +
             '<p class="kaart-intro">Ligt de dekkingsgraad op de invaardatum 2,5 procentpunt hoger of ' +
             'lager dan de dekkingsgraad die u invulde, dan komt deze calculator op:</p>' +
-            '<div class="tabel-wrap"><table class="data stapel">' +
+            '<div class="tabel-wrap"><table class="data stapel dg-tabel">' +
             '<caption>Berekende verhoging bij een andere dekkingsgraad</caption>' +
             '<thead><tr><th scope="col">Dekkingsgraad</th>' + kop + '</tr></thead>' +
             '<tbody><tr><th scope="row">' + esc(rijkop) + '</th>' + cellen + '</tr></tbody></table></div>' +
@@ -6516,11 +6522,19 @@ var InvaarRente = (function () {
     function deelBlok(regels, groei) {
         var href = 'mailto:' + DEEL_ADRES + '?subject=' + encodeURIComponent('InvaarVergelijker mijn resultaten') +
             '&body=' + encodeURIComponent(deelBericht(regels, groei));
-        return '<div class="deel-blok" id="blok-delen"><h3>Uw uitkomst delen</h3>' +
-            '<p>Wilt u uw uitkomst delen met de maker van deze calculator? Dan opent uw e-mailprogramma ' +
-            'een bericht met de percentages van deze pagina en uw geboortemaand en -jaar, zonder bedragen. ' +
-            'U ziet het bericht voordat u het verstuurt.</p>' +
-            '<p><a class="knop knop-tweede knop-mail" id="deel-mail" href="' + esc(href) + '">' +
+        return '<div class="deel-blok" id="blok-delen"><h3>Uw uitkomst afdrukken of delen</h3>' +
+            '<p>Met Alles afdrukken drukt u in \u00e9\u00e9n keer de vergelijking, de opbouw van uw verhoging' +
+            (IS_INDEXATIEMETHODE ? '' : ', de vergelijking in de tijd') + ' en uw gegevens af. ' +
+            'In het afdrukvenster kunt u ook opslaan als pdf.</p>' +
+            '<p>Wilt u uw uitkomst delen met de maker van deze calculator? Met de uitkomsten van meer ' +
+            'deelnemers is te zien of de verschillen met de brief toeval zijn of een patroon. ' +
+            'Met de knop opent uw e-mailprogramma een bericht met de percentages van deze pagina en ' +
+            'uw geboortemaand en -jaar, zonder bedragen. ' +
+            'U ziet het bericht voordat u het verstuurt. U kunt het dan nog aanpassen of er ' +
+            'eigen tekst aan toevoegen.</p>' +
+            '<p class="deel-knoppen"><button type="button" class="knop" id="knop-alles-afdrukken" ' +
+            'data-afdruk="alles">Alles afdrukken</button>' +
+            '<a class="knop knop-tweede knop-mail" id="deel-mail" href="' + esc(href) + '">' +
             'Deel uw uitkomst per e-mail<span class="sr-only"> (opent uw e-mailprogramma)</span></a></p></div>';
     }
     function knipMelding() {
@@ -6692,7 +6706,7 @@ var InvaarRente = (function () {
                 '</tbody></table></div>';
         }).join('');
     }
-    function schermVerdeling() {
+    function schermVerdeling(alleenRomp) {
         var sc = huidigScenario();
         if (!sc) {
             return '<h2 id="staptitel" tabindex="-1">De opbouw van uw verhoging</h2>' +
@@ -6712,6 +6726,8 @@ var InvaarRente = (function () {
             return { soort: 'kop', tekst: b.tekst.replace(/^\d+\.\s*/, '') };
         });
         var romp = secties.filter(function (b) { return b.soort !== 'voetnoot'; });
+        if (alleenRomp)
+            return rapportHtml({ blokken: romp }) + dekkingsgraadBand(sc, !!sc.aowCompensatie);
         return '<h2 id="staptitel" tabindex="-1">De opbouw van uw verhoging</h2>' +
             '<p class="kaart-intro">Dit heeft de calculator zelf uitgerekend, met uw pensioen ' +
             'in de huidige regeling uit uw brief, een dekkingsgraad van ' +
@@ -6883,7 +6899,7 @@ var InvaarRente = (function () {
             '</svg><figcaption class="tijd-sub">Bruto per jaar.</figcaption></figure>';
     }
     function tijdTabel(g) {
-        var kop = '<tr><th scope="col">CVP-resultaat</th>' + TIJD_TABEL_INFLATIE.map(function (i) {
+        var kop = '<tr><th scope="col">Jaarresultaat van het fonds</th>' + TIJD_TABEL_INFLATIE.map(function (i) {
             return '<th scope="col">inflatie ' + pctKort(i) + '</th>';
         }).join('') + '</tr>';
         var rijen = TIJD_TABEL_CVP.map(function (c) {
@@ -6918,6 +6934,58 @@ var InvaarRente = (function () {
             (hint ? ' aria-describedby="' + id + '-hint"' : '') + '>' +
             (hint ? '<p class="hint" id="' + id + '-hint">' + esc(hint) + '</p>' : ''));
     }
+    function tijdNoot(opAfdruk) {
+        return '<p class="noot" id="noot-tijd">Een vereenvoudiging: elk jaar dezelfde inflatie en hetzelfde ' +
+            'jaarresultaat van het fonds. Het oude pensioen stijgt met de inflatie, het nieuwe met het ' +
+            'jaarresultaat, ' +
+            'gespreid over vijf jaar. De strook toont de kans dat het pensioen in dat jaar wordt uitbetaald. ' +
+            'Wat elk pensioen per saldo waard is, toont de omrekening naar indexatie ' +
+            (opAfdruk ? 'aan het begin van deze afdruk' : 'op de vorige stap') + '.</p>';
+    }
+    function afdrukExtraHtml() {
+        var sc = huidigScenario();
+        if (!sc)
+            return '';
+        var html = '<section class="afdruk-deel"><h2>De opbouw van uw verhoging</h2>' +
+            schermVerdeling(true) + '</section>';
+        if (!IS_INDEXATIEMETHODE) {
+            var soorten = ['pensioen', 'partnerpensioen'].filter(function (s) { return !!tijdGegevens(s); });
+            if (soorten.length) {
+                var bewaard = v.tijd.soort, delen = '';
+                soorten.forEach(function (s) {
+                    v.tijd.soort = s;
+                    delen += '<div class="afdruk-tijd"><h3 class="afdruk-soort">' +
+                        (s === 'pensioen' ? 'Pensioen' : 'Partnerpensioen') + '</h3>' + tijdUitkomst() + '</div>';
+                });
+                v.tijd.soort = bewaard;
+                var standaard = v.tijd.inflatie === TIJD_STANDAARD.inflatie && v.tijd.cvp === TIJD_STANDAARD.cvp;
+                html += '<section class="afdruk-deel"><h2>' + esc(STAPPEN.tijd) + '</h2>' +
+                    '<p class="afdruk-aannames">Gerekend met een gemiddelde inflatie van ' + pctKort(v.tijd.inflatie) +
+                    ' per jaar en een jaarresultaat van het fonds v\u00f3\u00f3r toedeling van ' +
+                    pctKort(v.tijd.cvp) + ' per jaar ' +
+                    (standaard ? '(de standaardwaarden).' : '(door u ingesteld).') + '</p>' +
+                    delen + tijdNoot(true) + '</section>';
+            }
+        }
+        return '<div class="afdruk-extra" data-afdruk-extra="1">' +
+            html.replace(/\s(?:id|for|aria-labelledby|aria-describedby|aria-live)="[^"]*"/g, '') + '</div>';
+    }
+    function voegAfdrukToe() {
+        haalAfdrukWeg();
+        if (huidigeStap() !== 'resultaat')
+            return;
+        var gegevens = app.querySelector('.afdruk-kop');
+        if (!gegevens)
+            return;
+        gegevens.insertAdjacentHTML('beforebegin', afdrukExtraHtml());
+    }
+    function haalAfdrukWeg() {
+        var extra = app.querySelector('[data-afdruk-extra]');
+        if (extra)
+            extra.parentNode.removeChild(extra);
+    }
+    window.addEventListener('beforeprint', voegAfdrukToe);
+    window.addEventListener('afterprint', haalAfdrukWeg);
     function schermTijd() {
         var titel = '<h2 id="staptitel" tabindex="-1">' + esc(STAPPEN.tijd) + '</h2>';
         if (!v.resultaat || !huidigScenario()) {
@@ -6929,15 +6997,12 @@ var InvaarRente = (function () {
         return '<div class="res-kop tijd-kop">' + titel + '</div>' +
             (metPartner ? keuzeKnoppen('in-tijd-soort', 'data-tijdsoort', 'soort', 'Welk pensioen?', [['pensioen', 'Pensioen'], ['partnerpensioen', 'Partnerpensioen']], v.tijd.soort) : '') +
             '<div class="tijd-schuiven">' +
-            tijdSchuif('in-tijd-inflatie', 'inflatie', 'Inflatie (oude regeling)', TIJD_INFLATIE, v.tijd.inflatie, 'Per jaar. Zo steeg het oude pensioen.') +
-            tijdSchuif('in-tijd-cvp', 'cvp', 'CVP-jaarresultaat (nieuwe regeling)', TIJD_CVP, v.tijd.cvp, 'Per jaar, vóór de spreiding over vijf jaar. Gemiddelde SNPS 2018\u20132025: ' +
+            tijdSchuif('in-tijd-inflatie', 'inflatie', 'Gemiddelde inflatie (oude regeling)', TIJD_INFLATIE, v.tijd.inflatie, 'Per jaar. Zo steeg het oude pensioen.') +
+            tijdSchuif('in-tijd-cvp', 'cvp', 'Jaarresultaat van het fonds v\u00f3\u00f3r toedeling (nieuwe regeling)', TIJD_CVP, v.tijd.cvp, 'Per jaar, vóór de spreiding over vijf jaar. Gemiddelde SNPS 2018\u20132025: ' +
                 '1,9% bruto, 1,7% netto; losse jaren \u22125,6% tot +8,0%. SSPF heeft nog geen resultaten.') +
             '</div>' +
             '<div id="tijd-uitkomst" aria-live="polite">' + tijdUitkomst() + '</div>' +
-            '<p class="noot" id="noot-tijd">Een vereenvoudiging: elk jaar dezelfde inflatie en hetzelfde ' +
-            'CVP-resultaat. Het oude pensioen stijgt met de inflatie, het nieuwe met het CVP-resultaat, ' +
-            'gespreid over vijf jaar. De strook toont de kans dat het pensioen in dat jaar wordt uitbetaald. ' +
-            'Wat elk pensioen per saldo waard is, toont de omrekening naar indexatie op de vorige stap.</p>' +
+            tijdNoot() +
             '<p class="rap-voetnoot">Dit is een indicatieve berekening. Aan de uitkomsten kunt u ' +
             'geen rechten ontlenen.</p>' +
             afdrukGegevens();
@@ -6971,10 +7036,9 @@ var InvaarRente = (function () {
                 kop.focus();
             return;
         }
-        if (!v.uitlegGelezen || v.triage !== 'ja') {
+        if (v.triage !== 'ja') {
             app.innerHTML = '<section class="kaart" aria-labelledby="staptitel">' +
-                (!v.uitlegGelezen ? schermUitleg()
-                    : v.triage === 'nee' ? schermNietGeschikt() : schermTriage()) + '</section>';
+                (v.triage === 'nee' ? schermNietGeschikt() : schermOpening()) + '</section>';
             document.title = 'InvaarVergelijker';
             var doelT = focusDoel === 'fout' ? document.getElementById('foutblok') : null;
             if (!doelT && focusDoel)
@@ -7566,6 +7630,12 @@ var InvaarRente = (function () {
         }
     }
     app.addEventListener('click', function (e) {
+        var afdruk = e.target.closest ? e.target.closest('[data-afdruk]') : null;
+        if (afdruk) {
+            voegAfdrukToe();
+            window.print();
+            return;
+        }
         var keuze = e.target.closest
             ? e.target.closest('[data-janee],[data-geslacht],[data-tijdsoort]')
             : null;
@@ -7624,18 +7694,6 @@ var InvaarRente = (function () {
         var actie = knop.dataset.nav;
         if (actie === 'overlay-terug') {
             sluitOverlay();
-            return;
-        }
-        if (actie === 'uitleg-verder') {
-            v.uitlegGelezen = true;
-            v.fouten = [];
-            render(true);
-            return;
-        }
-        if (actie === 'uitleg-terug') {
-            v.uitlegGelezen = false;
-            v.fouten = [];
-            render(true);
             return;
         }
         if (actie === 'triage-verder') {
@@ -7819,12 +7877,6 @@ var InvaarRente = (function () {
                 openOverlay(k[1], k[0]);
         });
     });
-    (function () {
-        var el = document.getElementById('knop-afdruk');
-        if (!el)
-            return;
-        el.addEventListener('click', function () { window.print(); });
-    }());
     [['voet-privacy', 'privacy'], ['voet-disclaimer', 'disclaimer']].forEach(function (k) {
         var el = document.getElementById(k[0]);
         if (!el)
