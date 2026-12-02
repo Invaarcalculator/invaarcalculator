@@ -21,7 +21,7 @@
 <html lang="nl">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-RXysYmr6uKr+fX+ftgZmTR1PkxIJ/T2fl33RN7KXlZE=' 'sha256-fqvjPD0m/BDPYNzopnwZyg78fpN/JubLeP0Rld4gVvc=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-RXysYmr6uKr+fX+ftgZmTR1PkxIJ/T2fl33RN7KXlZE=' 'sha256-FHCyp/OwXyY6T7tBrxuwnbNn+gOo43yqCvdDH4cSJUA=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>InvaarVergelijker</title>
 <meta name="description" content="Vergelijk zelf de persoonlijke berekening van uw pensioen na het invaren en leg uw eigen uitkomst naast wat uw pensioenfonds u schreef. Rekent volledig in uw eigen browser.">
@@ -5667,9 +5667,9 @@ var InvaarRente = (function () {
                 : '') +
             '</div>';
     }
-    var HINT_AOW_INGANG = 'De maand waarin dit pensioen ingaat. Dat hangt af van uw regeling, ' +
+    var HINT_AOW_INGANG = 'De maand en het jaar waarin dit pensioen ingaat. Dat hangt af van uw regeling, ' +
         'bijvoorbeeld als u 65 of 68 wordt. Kijk in uw UPO.';
-    var HINT_AOWDEEL_INGANG = 'De maand waarin dit deel voor uw partner ingaat. Dat hangt af van uw ' +
+    var HINT_AOWDEEL_INGANG = 'De maand en het jaar waarin dit deel voor uw partner ingaat. Dat hangt af van uw ' +
         'regeling, bijvoorbeeld als uw partner 65 of 68 wordt. Kijk in uw UPO.';
     function ingangJaren(dobDeel) {
         var j = Number(dobDeel && dobDeel.jaar);
