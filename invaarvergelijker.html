@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  InvaarVergelijker v1.3.0 (standaardmethode), onderdeel van Invaarcalculator®
+  InvaarVergelijker v1.3.1 (standaardmethode), onderdeel van Invaarcalculator®
   Build: 2026-12-02
 
   Onafhankelijk rekenhulpmiddel voor SSPF-deelnemers.
@@ -21,7 +21,7 @@
 <html lang="nl">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-RXysYmr6uKr+fX+ftgZmTR1PkxIJ/T2fl33RN7KXlZE=' 'sha256-czJU0gwNN2rUGiFWADEFjZ5p9lEJcQBPAodUljTYLnc=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-RXysYmr6uKr+fX+ftgZmTR1PkxIJ/T2fl33RN7KXlZE=' 'sha256-fqvjPD0m/BDPYNzopnwZyg78fpN/JubLeP0Rld4gVvc=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>InvaarVergelijker</title>
 <meta name="description" content="Vergelijk zelf de persoonlijke berekening van uw pensioen na het invaren en leg uw eigen uitkomst naast wat uw pensioenfonds u schreef. Rekent volledig in uw eigen browser.">
@@ -4967,7 +4967,7 @@ var InvaarRente = (function () {
         return;
     }
     var METHODE = 'standaard';
-    var VERSIE = '1.3.0';
+    var VERSIE = '1.3.1';
     var IS_INDEXATIEMETHODE = METHODE === 'sspf';
     var DG_MAX = Math.max.apply(null, K.CONFIG.dekkingsgraden);
     var DG_MAX_TEKST = (DG_MAX * 100).toLocaleString('nl-NL', { maximumFractionDigits: 1 }) + '%';
@@ -5050,13 +5050,11 @@ var InvaarRente = (function () {
         if (v.aowAan) {
             r += rij('AOW-compensatiepensioen', v.aowJaar === null
                 ? 'niet ingevuld' : eur(v.aowJaar) + ' per jaar');
-            r += rij('Ingang AOW-compensatiepensioen', isoUit(v.aowIngang)
-                ? maandJaarNl(isoUit(v.aowIngang)) : 'niet ingevuld');
+            r += rij('Ingang AOW-compensatiepensioen', ingangTekst('aow') || 'niet ingevuld');
         }
         if (i.hasPartner && aowDeelAan()) {
             r += rij('Waarvan AOW-compensatie in het partnerpensioen', eur(v.upo[0].npAow) + ' per jaar');
-            r += rij('Ingang van dat deel voor uw partner', isoUit(v.aowDeelIngang)
-                ? maandJaarNl(isoUit(v.aowDeelIngang)) : 'niet ingevuld');
+            r += rij('Ingang van dat deel voor uw partner', ingangTekst('aowDeel') || 'niet ingevuld');
         }
         if (v.aowAan) {
             if (aowPartnerActief()) {
@@ -5108,6 +5106,9 @@ var InvaarRente = (function () {
     var T_AOW_INGANG = 'Kies de maand en het jaar waarin uw AOW-compensatiepensioen ingaat.';
     var T_AOWDEEL_INGANG = 'Kies de maand en het jaar waarin het deel AOW-compensatie van het ' +
         'partnerpensioen voor uw partner ingaat.';
+    var T_AOW_LOOPT = 'Kies of u uw AOW-compensatiepensioen al ontvangt.';
+    var T_AOWDEEL_LOOPT = 'Kies of uw partner de leeftijd al heeft bereikt waarop het deel AOW-compensatie van het ' +
+        'partnerpensioen ingaat.';
     var T_AOW_PARTNER = 'Vul het bruto partnerpensioen van het AOW-compensatiepensioen per jaar in.';
     var T_HOOGLAAG_BRUTO = 'Voor een hoog-laag-regeling zijn de bruto bedragen uit uw brief nodig.';
     var T_NIET_REKENEN = 'De calculator kan nu niet rekenen. Neem contact op met de maker.';
@@ -5134,6 +5135,8 @@ var InvaarRente = (function () {
         ONGELDIGE_KNIPDATUM: T_KNIPDATUM,
         ONGELDIG_LAAG_PENSIOEN: 'Vul het bruto bedrag per jaar in dat u vanaf de knipdatum ontvangt.',
         ONGELDIGE_AOW_COMPENSATIE: T_AOW,
+        AOW_INGANG_KEUZE_ONTBREEKT: T_AOW_LOOPT,
+        AOWDEEL_INGANG_KEUZE_ONTBREEKT: T_AOWDEEL_LOOPT,
         AOW_INGANGSDATUM_ONTBREEKT: T_AOW_INGANG,
         ONGELDIGE_AOW_INGANGSDATUM: T_AOW_INGANG,
         AOWDEEL_INGANGSDATUM_ONTBREEKT: T_AOWDEEL_INGANG,
@@ -5202,6 +5205,8 @@ var InvaarRente = (function () {
         aowJaar: null,
         aowIngang: { dag: '1', maand: '', jaar: '' },
         aowDeelIngang: { dag: '1', maand: '', jaar: '' },
+        aowLoopt: '',
+        aowDeelLoopt: '',
         aowPartnerAan: false,
         aowPartnerJaar: null,
         aantalUpo: 1,
@@ -5655,21 +5660,38 @@ var InvaarRente = (function () {
             rij('in-aowjaar', 'aowJaar', periode, v.aowJaar) +
             (aowPartnerActief() ? rij('in-aowpartnerjaar', 'aowPartnerJaar', periodeNp, v.aowPartnerJaar) : '') +
             '</div>' +
-            datumVelden('aowIngang', v.aowIngang, 'Ingangsdatum van dit pensioen', ingangJaren(v.dob)[0], ingangJaren(v.dob)[1], true, true) +
-            '<p class="hint" id="hint-aow-ingang">' + esc(HINT_AOW_INGANG) + '</p>' +
+            keuzeKnoppen('in-aow-loopt', 'data-janee', 'aowLoopt', 'Ontvangt u dit pensioen al?', [['ja', 'Ja'], ['nee', 'Nee']], v.aowLoopt) +
+            (v.aowLoopt === 'nee'
+                ? datumVelden('aowIngang', v.aowIngang, 'Ingangsdatum van dit pensioen', ingangJaren(v.dob)[0], ingangJaren(v.dob)[1], true, true) +
+                    '<p class="hint" id="hint-aow-ingang">' + esc(HINT_AOW_INGANG) + '</p>'
+                : '') +
             '</div>';
     }
-    var HINT_AOW_INGANG = 'Dit pensioen gaat in op 65 jaar of op uw AOW-leeftijd; dat hangt af van uw ' +
-        'regeling. Ontvangt u het al, kies dan een maand v\u00f3\u00f3r januari ' + MAX_JAAR +
-        ': de precieze datum maakt dan niet uit.';
-    var HINT_AOWDEEL_INGANG = 'Dit deel gaat voor uw partner in op 65 jaar of op de AOW-leeftijd van uw ' +
-        'partner. Heeft uw partner die leeftijd al, kies dan een maand v\u00f3\u00f3r januari ' + MAX_JAAR + '.';
+    var HINT_AOW_INGANG = 'De maand waarin dit pensioen ingaat. Dat hangt af van uw regeling, ' +
+        'bijvoorbeeld als u 65 of 68 wordt. Kijk in uw UPO.';
+    var HINT_AOWDEEL_INGANG = 'De maand waarin dit deel voor uw partner ingaat. Dat hangt af van uw ' +
+        'regeling, bijvoorbeeld als uw partner 65 of 68 wordt. Kijk in uw UPO.';
     function ingangJaren(dobDeel) {
         var j = Number(dobDeel && dobDeel.jaar);
-        return j ? [j + 60, j + 72] : [MAX_JAAR - 15, MAX_JAAR + 15];
+        return j ? [Math.max(MAX_JAAR, j + 60), Math.max(j + 72, MAX_JAAR + 3)] : [MAX_JAAR, MAX_JAAR + 15];
+    }
+    function ingangIso(soort) {
+        var loopt = soort === 'aow' ? v.aowLoopt : v.aowDeelLoopt;
+        if (loopt === 'ja')
+            return K.CONFIG.invaardatum;
+        if (loopt === 'nee')
+            return isoUit(soort === 'aow' ? v.aowIngang : v.aowDeelIngang) || null;
+        return null;
+    }
+    function ingangTekst(soort) {
+        var loopt = soort === 'aow' ? v.aowLoopt : v.aowDeelLoopt;
+        if (loopt === 'ja')
+            return soort === 'aow' ? 'al ingegaan' : 'leeftijd al bereikt';
+        var iso = ingangIso(soort);
+        return iso ? maandJaarNl(iso) : null;
     }
     function aowPeriodeTekst() {
-        var iso = isoUit(v.aowIngang), nu = leeftijdOpInvaardatum();
+        var iso = ingangIso('aow'), nu = leeftijdOpInvaardatum();
         if (!iso)
             return 'Pensioen zolang u leeft';
         return iso <= K.CONFIG.invaardatum
@@ -5681,10 +5703,15 @@ var InvaarRente = (function () {
         return typeof a === 'number' && isFinite(a) && a > 0;
     }
     function ingangsdatumOntbreekt() {
-        if (v.aowAan && !isoUit(v.aowIngang))
+        if (v.aowAan && !v.aowLoopt)
+            return 'AOW_INGANG_KEUZE_ONTBREEKT';
+        if (v.aowAan && !ingangIso('aow'))
             return 'AOW_INGANGSDATUM_ONTBREEKT';
-        if (ctrl.status().inputs.hasPartner && aowDeelAan() && !isoUit(v.aowDeelIngang)) {
-            return 'AOWDEEL_INGANGSDATUM_ONTBREEKT';
+        if (ctrl.status().inputs.hasPartner && aowDeelAan()) {
+            if (!v.aowDeelLoopt)
+                return 'AOWDEEL_INGANG_KEUZE_ONTBREEKT';
+            if (!ingangIso('aowDeel'))
+                return 'AOWDEEL_INGANGSDATUM_ONTBREEKT';
         }
         return null;
     }
@@ -5694,10 +5721,10 @@ var InvaarRente = (function () {
             return null;
         var aDeel = aowDeelPartner();
         if (aDeel !== null && invoer.partner) {
-            var deelDatum = isoUit(v.aowDeelIngang);
+            var deelDatum = ingangIso('aowDeel');
             invoer = Object.assign({}, invoer, { partner: Object.assign({}, invoer.partner, { aowDeel: aDeel }, deelDatum ? { aowDeelIngangsdatum: deelDatum } : {}) });
         }
-        var aowDatum = isoUit(v.aowIngang);
+        var aowDatum = ingangIso('aow');
         if (aowDatum && invoer.aowCompensatie) {
             invoer = Object.assign({}, invoer, { aowCompensatie: Object.assign({}, invoer.aowCompensatie, { ingangsdatum: aowDatum }) });
         }
@@ -5749,8 +5776,12 @@ var InvaarRente = (function () {
                 'bij Nabestaandenpensioen.</p>');
             if (n === 0) {
                 uit += '<div id="blok-aowdeel-ingang"' + (aowDeelAan() ? '' : ' hidden') + '>' +
-                    datumVelden('aowDeelIngang', v.aowDeelIngang, 'Ingangsdatum van dit deel voor uw partner', ingangJaren(v.dobPartner)[0], ingangJaren(v.dobPartner)[1], true, true) +
-                    '<p class="hint" id="hint-aowdeel-ingang">' + esc(HINT_AOWDEEL_INGANG) + '</p></div>';
+                    keuzeKnoppen('in-aowdeel-loopt', 'data-janee', 'aowDeelLoopt', 'Heeft uw partner de leeftijd waarop dit deel ingaat al bereikt?', [['ja', 'Ja'], ['nee', 'Nee']], v.aowDeelLoopt) +
+                    (v.aowDeelLoopt === 'nee'
+                        ? datumVelden('aowDeelIngang', v.aowDeelIngang, 'Ingangsdatum van dit deel voor uw partner', ingangJaren(v.dobPartner)[0], ingangJaren(v.dobPartner)[1], true, true) +
+                            '<p class="hint" id="hint-aowdeel-ingang">' + esc(HINT_AOWDEEL_INGANG) + '</p>'
+                        : '') +
+                    '</div>';
             }
         }
         return uit + '</div>';
@@ -6137,9 +6168,9 @@ var InvaarRente = (function () {
             inhoud += jaNee('in-meer-np', 'meerNp', 'Staan er in uw brief meerdere bedragen voor het partnerpensioen?', v.meerNp, 'Bijvoorbeeld een partnerpensioen dat verandert op een bepaalde leeftijd van uw partner.');
         }
         inhoud += jaNee('in-aow', 'aow', 'Heeft u een AOW-compensatiepensioen niet verzekerde jaren met een eigen brief?', v.aowAan, 'Dit is de compensatie voor jaren waarin u niet AOW-verzekerd was. Het is geen ' +
-            'overbrugging tot uw AOW-leeftijd: de compensatie gaat in op ' +
-            K.AOWC_INGANGSLEEFTIJD_V4 + ' jaar of op uw AOW-leeftijd en loopt daarna levenslang door. ' +
-            'De ingangsdatum vult u op de volgende stap in.');
+            'overbrugging tot uw AOW-leeftijd: de compensatie gaat in op een leeftijd die van uw regeling ' +
+            'afhangt, bijvoorbeeld ' + K.AOWC_INGANGSLEEFTIJD_V4 + ' of 68 jaar, en loopt daarna levenslang door. ' +
+            'Op de volgende stap vult u in of u haar al ontvangt.');
         return '<h2 id="staptitel" tabindex="-1">Uw gegevens</h2>' +
             foutenBlok() + inhoud;
     }
@@ -6775,12 +6806,12 @@ var InvaarRente = (function () {
                 ? ' (wijkt af; de brief is gebaseerd op ' + pctKort(DG_BRIEF * 100, 1) + ', 31 juli 2026)' : ''), 'stap 3');
         rij('RTS van DNB', rtsTekst(), 'stap 3');
         if (v.aowAan) {
-            rij('Ingang ' + AOW_LABEL, isoUit(v.aowIngang) ? maandJaarNl(isoUit(v.aowIngang)) : '-', 'stap 2');
+            rij('Ingang ' + AOW_LABEL, ingangTekst('aow') || '-', 'stap 2');
         }
         var aowDeel = i.hasPartner ? aowPctBrief(0) : 0;
         if (aowDeel > 0 && isFinite(aowDeel)) {
             rij('AOW-deel in het partnerpensioen', pctKort(aowDeel * 100, 1) + ' van het partnerpensioen, ingang ' +
-                (isoUit(v.aowDeelIngang) ? maandJaarNl(isoUit(v.aowDeelIngang)) : '-'), 'stap 2');
+                (ingangTekst('aowDeel') || '-'), 'stap 2');
         }
         r.push('');
         r.push('MODEL');
@@ -7824,6 +7855,11 @@ var InvaarRente = (function () {
         }
         return som;
     }
+    app.addEventListener('focusin', function (e) {
+        var t = e.target;
+        if (t && t.tagName === 'INPUT' && t.closest && t.closest('.geld-wrap') && t.value === '0' && t.select)
+            t.select();
+    });
     app.addEventListener('change', function (e) {
         var t = e.target;
         if (t.dataset.datum) {
@@ -7969,8 +8005,16 @@ var InvaarRente = (function () {
             if (!aan) {
                 v.aowJaar = null;
                 v.aowIngang = { dag: '1', maand: '', jaar: '' };
+                v.aowLoopt = '';
             }
             aowNaarKern();
+            return;
+        }
+        if (naam === 'aowLoopt' || naam === 'aowDeelLoopt') {
+            v[naam] = aan ? 'ja' : 'nee';
+            if (aan)
+                v[naam === 'aowLoopt' ? 'aowIngang' : 'aowDeelIngang'] = { dag: '1', maand: '', jaar: '' };
+            planKapitaalwaarde();
             return;
         }
         if (naam === 'aowPartner') {
