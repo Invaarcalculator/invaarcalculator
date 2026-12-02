@@ -21,7 +21,7 @@
 <html lang="nl">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-RXysYmr6uKr+fX+ftgZmTR1PkxIJ/T2fl33RN7KXlZE=' 'sha256-FHCyp/OwXyY6T7tBrxuwnbNn+gOo43yqCvdDH4cSJUA=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-RXysYmr6uKr+fX+ftgZmTR1PkxIJ/T2fl33RN7KXlZE=' 'sha256-+ZYq8N6FHyu1Y0tiwvv6VYXe5DYnIanvMbHpL/lJyjs=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>InvaarVergelijker</title>
 <meta name="description" content="Vergelijk zelf de persoonlijke berekening van uw pensioen na het invaren en leg uw eigen uitkomst naast wat uw pensioenfonds u schreef. Rekent volledig in uw eigen browser.">
@@ -5597,6 +5597,8 @@ var InvaarRente = (function () {
         return false;
     }
     function aowPctBrief(n) {
+        if (!v.aowAan)
+            return 0;
         var r = v.upo[n] || {};
         var a = r.npAow, np = r.np;
         if (a === null || a === undefined || !isFinite(a) || a <= 0)
@@ -5699,6 +5701,8 @@ var InvaarRente = (function () {
             : 'Pensioen vanaf ' + maandJaarNl(iso) + ' zolang u leeft';
     }
     function aowDeelAan() {
+        if (!v.aowAan)
+            return false;
         var a = (v.upo[0] || {}).npAow;
         return typeof a === 'number' && isFinite(a) && a > 0;
     }
@@ -5750,7 +5754,7 @@ var InvaarRente = (function () {
             '<div class="reeks-tabel">' +
             '<div class="reeks-kop" aria-hidden="true"><span>Periode</span></div>' +
             rij('', eersteId, labelVoorBedrag(n, 0, reeks), '', geldInvoer(eersteId, 'data-upo="' + n + '" data-soort="' + (np ? 'np' : 'bruto') + '"', np ? r.np : r.bruto, undefined, np), '');
-        var aowHint = np;
+        var aowHint = np && v.aowAan;
         for (var k = 0; k < treden.length; k++) {
             var t = treden[k];
             var bedragId = idTredeBedrag(reeks, n, k);
@@ -8006,6 +8010,10 @@ var InvaarRente = (function () {
                 v.aowJaar = null;
                 v.aowIngang = { dag: '1', maand: '', jaar: '' };
                 v.aowLoopt = '';
+                v.upo.forEach(function (r) { if (r)
+                    r.npAow = null; });
+                v.aowDeelLoopt = '';
+                v.aowDeelIngang = { dag: '1', maand: '', jaar: '' };
             }
             aowNaarKern();
             return;
