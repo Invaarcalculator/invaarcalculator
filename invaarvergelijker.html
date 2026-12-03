@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
-  InvaarVergelijker v1.3.2 (standaardmethode), onderdeel van Invaarcalculator®
-  Build: 2026-12-02
+  InvaarVergelijker v1.4.0 (standaardmethode), onderdeel van Invaarcalculator®
+  Build: 2026-12-03
 
   Onafhankelijk rekenhulpmiddel voor SSPF-deelnemers.
   Vergelijkt de eerste berekening van SSPF (de brief van november 2026)
@@ -21,7 +21,7 @@
 <html lang="nl">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-RXysYmr6uKr+fX+ftgZmTR1PkxIJ/T2fl33RN7KXlZE=' 'sha256-kaCTNvKofjn3r0VXjcy8GRORqwRLd6H/gxutHmP0qGw=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-LIfJw/idG77lUIEBTz0R92O2vxJS7JEqwjbUlXokr4I=' 'sha256-Ge89Px01gWJaK9D51bSNgsw132GfUO6cWGVnjSHqdkc=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>InvaarVergelijker</title>
 <meta name="description" content="Vergelijk zelf de persoonlijke berekening van uw pensioen na het invaren en leg uw eigen uitkomst naast wat uw pensioenfonds u schreef. Rekent volledig in uw eigen browser.">
@@ -2191,8 +2191,8 @@ h2 + .reeks { margin-top: 1rem; }
                 annuiteitsconventie: 'arrears',
                 pi: 0,
                 omega: 120,
-                spreidingN: 1000,
-                ijkfactorOverschot: 1.1161,
+                spreidingN: 20,
+                ijkfactorOverschot: 1.016,
                 kostenOpslagPct: null,
                 uitvoeringskostenJaarlijks: null,
                 compensatieMu: 55,
@@ -4967,7 +4967,7 @@ var InvaarRente = (function () {
         return;
     }
     var METHODE = 'standaard';
-    var VERSIE = '1.3.2';
+    var VERSIE = '1.4.0';
     var IS_INDEXATIEMETHODE = METHODE === 'sspf';
     var DG_MAX = Math.max.apply(null, K.CONFIG.dekkingsgraden);
     var DG_MAX_TEKST = (DG_MAX * 100).toLocaleString('nl-NL', { maximumFractionDigits: 1 }) + '%';
@@ -6761,8 +6761,8 @@ var InvaarRente = (function () {
             'met de indexatie die u verwachtte. Dit getal is ook beter te vergelijken dan het ' +
             'verhogingspercentage, dat sterk afhangt van leeftijd en van wanneer een uitkering ingaat. Het ' +
             'verschilt wel iets met de leeftijd: bij een dekkingsgraad van 139,8% berekent deze calculator ' +
-            'ongeveer 2,5% voor iemand van 80 en 2,3% voor iemand van 55, voor het partnerpensioen 2,5% en ' +
-            '2,1%. Hoe jonger, hoe lager. In de huidige regeling was indexatie niet zeker. De brief noemt ' +
+            'ongeveer 2,6% voor iemand van 80 en 2,1% voor iemand van 55, voor het partnerpensioen 2,6% en ' +
+            '1,6%. Hoe jonger, hoe lager. In de huidige regeling was indexatie niet zeker. De brief noemt ' +
             'alleen bedragen. De calculator rekent daaruit de verhoging en de indexatie in de kolom Brief ' +
             'uit.' +
             (meerdereBedragenOp(regels)
@@ -6781,7 +6781,6 @@ var InvaarRente = (function () {
         var g = function (x) { return x === 'V' ? 'vrouw' : 'man'; };
         var ok = function (x) { return x !== null && x !== undefined && isFinite(x); };
         var NIET_INGEVULD = 'niet ingevuld', NIET_BEREKEND = 'niet berekend', NIET_IN_BRIEF = 'staat niet in de brief';
-        var HIER = ' (niet op een scherm)';
         var STAP = function (n) { return ' (stap ' + n + ')'; };
         var rond2 = function (procent) { return Math.round(procent * 100) / 100; };
         var getal2 = function (procent) {
@@ -6825,7 +6824,7 @@ var InvaarRente = (function () {
         rij('Versie ' + VERSIE, IS_INDEXATIEMETHODE ? 'indexatiemethode' : 'standaardmethode', v.berekendOp || 'tijdstip onbekend');
         r.push('In dit bericht staan geen bedragen in euro’s en geen naam.');
         r.push('"brief" = uit de brief van SSPF. "berekend" = door de calculator. ' +
-            '"stap 6" = de stap in de calculator waar het getal staat.');
+            '"stap 6" = de stap in de calculator waar het getal staat; zonder stap staat het alleen in dit bericht.');
         r.push('');
         r.push('WAT IK HEB INGEVULD');
         rij('Deelnemer', g(s.geslacht) + ', ' + maandJaarNl(i.birthDate), 'stap 1');
@@ -6860,7 +6859,7 @@ var InvaarRente = (function () {
         };
         if (ok(basis) && kvTot > 0) {
             r.push('');
-            rij('MIJN BEDRAGEN IN DE HUIDIGE REGELING, IN VERHOUDING' + HIER, 'bedrag ten opzichte van het ' + (opRegels.length > 1 ? 'eerste pensioenbedrag' : 'pensioen'), 'deel van de totale waarde, berekend');
+            rij('MIJN BEDRAGEN IN DE HUIDIGE REGELING, IN VERHOUDING', 'bedrag ten opzichte van het ' + (opRegels.length > 1 ? 'eerste pensioenbedrag' : 'pensioen'), 'deel van de totale waarde, berekend');
             opRegels.concat(npRegels, aowRegel ? [aowRegel] : []).forEach(function (x) {
                 rij(naam(x.label), pp(x.eigenVoor, basis), pp(kvVan(x), kvTot));
             });
@@ -6885,11 +6884,11 @@ var InvaarRente = (function () {
         var kap = [];
         if (sc) {
             if (opRegels.length > 1 && ok(sc.verhoudingOP)) {
-                kap.push(['Stijging van de waarde van het pensioen, alle perioden' + HIER, NIET_IN_BRIEF,
+                kap.push(['Stijging van de waarde van het pensioen, alle perioden', NIET_IN_BRIEF,
                     'berekend ' + pv(sc.verhoudingOP - 1, NIET_BEREKEND)]);
             }
             if (npRegels.length > 1 && ok(sc.verhoudingNP)) {
-                kap.push(['Stijging van de waarde van het partnerpensioen, alle perioden' + HIER, NIET_IN_BRIEF,
+                kap.push(['Stijging van de waarde van het partnerpensioen, alle perioden', NIET_IN_BRIEF,
                     'berekend ' + pv(sc.verhoudingNP - 1, NIET_BEREKEND)]);
             }
             if (ok(sc.verhouding)) {
@@ -6904,9 +6903,9 @@ var InvaarRente = (function () {
             var kBrief = (v.briefUpo[0] || {}).kapitaal, kAow = v.briefAowKapitaal;
             if (v.aowAan && aowU && ok(aowU.ppk) && ok(kBrief) && ok(kAow) && v.aantalUpo === 1 &&
                 ok(sc.pensioenkapitaalNaInvaren) && sc.pensioenkapitaalNaInvaren > 0 && aowU.ppk > 0) {
-                kap.push(['Startkapitaal, brief van het pensioen' + HIER, tegenover(kBrief, sc.pensioenkapitaalNaInvaren)]);
-                kap.push(['Startkapitaal, brief van de AOW-compensatie' + HIER, tegenover(kAow, aowU.ppk)]);
-                kap.push(['Aandeel van de brief van de AOW-compensatie in het startkapitaal' + HIER,
+                kap.push(['Startkapitaal, brief van het pensioen', tegenover(kBrief, sc.pensioenkapitaalNaInvaren)]);
+                kap.push(['Startkapitaal, brief van de AOW-compensatie', tegenover(kAow, aowU.ppk)]);
+                kap.push(['Aandeel van de AOW-compensatie in het startkapitaal',
                     'brief ' + pp(kAow, kBrief + kAow), 'berekend ' + pp(aowU.ppk, sc.pensioenkapitaalNaInvaren + aowU.ppk)]);
             }
         }
@@ -6916,7 +6915,7 @@ var InvaarRente = (function () {
             kap.forEach(function (k) { rij.apply(null, k); });
         }
         r.push('');
-        r.push('REKENINSTELLINGEN VAN DEZE VERSIE' + HIER);
+        r.push('REKENINSTELLINGEN VAN DEZE VERSIE');
         if (IS_INDEXATIEMETHODE) {
             var iu = tr.indexatieUitkomst;
             if (iu && ok(iu.al) && ok(iu.iv)) {
