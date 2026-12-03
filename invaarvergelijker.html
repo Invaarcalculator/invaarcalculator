@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  InvaarVergelijker v1.4.0 (standaardmethode), onderdeel van Invaarcalculator®
+  InvaarVergelijker v1.5.0 (standaardmethode), onderdeel van Invaarcalculator®
   Build: 2026-12-03
 
   Onafhankelijk rekenhulpmiddel voor SSPF-deelnemers.
@@ -21,7 +21,7 @@
 <html lang="nl">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-LIfJw/idG77lUIEBTz0R92O2vxJS7JEqwjbUlXokr4I=' 'sha256-Ge89Px01gWJaK9D51bSNgsw132GfUO6cWGVnjSHqdkc=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-LIfJw/idG77lUIEBTz0R92O2vxJS7JEqwjbUlXokr4I=' 'sha256-qe3Z18wxZW2dvtwGCYhud5uvg1mR9q9vNgfUbkvCQqY=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>InvaarVergelijker</title>
 <meta name="description" content="Vergelijk zelf de persoonlijke berekening van uw pensioen na het invaren en leg uw eigen uitkomst naast wat uw pensioenfonds u schreef. Rekent volledig in uw eigen browser.">
@@ -4967,7 +4967,7 @@ var InvaarRente = (function () {
         return;
     }
     var METHODE = 'standaard';
-    var VERSIE = '1.4.0';
+    var VERSIE = '1.5.0';
     var IS_INDEXATIEMETHODE = METHODE === 'sspf';
     var DG_MAX = Math.max.apply(null, K.CONFIG.dekkingsgraden);
     var DG_MAX_TEKST = (DG_MAX * 100).toLocaleString('nl-NL', { maximumFractionDigits: 1 }) + '%';
@@ -5023,9 +5023,11 @@ var InvaarRente = (function () {
             r += rij('Partner geboren', maandJaarNl(i.partnerBirthDate));
             r += rij('Geslacht partner', geslachtNl(s.partnerGeslacht));
         }
-        r += rij('Hoog-laag-regeling', i.highLow ? 'Ja' : 'Nee');
-        if (i.highLow)
-            r += rij('Knipdatum', maandJaarNl(i.cutoverDate));
+        var zonderObp = obpActief() ? samengevoegdProfiel('op', true) : null;
+        var hoogLaag = obpActief() ? !!(zonderObp && zonderObp.length > 1) : i.highLow;
+        r += rij('Hoog-laag-regeling', hoogLaag ? 'Ja' : 'Nee');
+        if (hoogLaag)
+            r += rij('Knipdatum', maandJaarNl(obpActief() ? zonderObp[0].tot : i.cutoverDate));
         for (var n = 0; n < v.aantalUpo; n++) {
             var u = v.upo[n] || {};
             var voor = v.aantalUpo > 1 ? 'Brief ' + (n + 1) + ': ' : '';
@@ -5046,6 +5048,13 @@ var InvaarRente = (function () {
                         (w === null ? '(niet ingevuld)' : w)), t.bedrag === null || t.bedrag === undefined ? 'niet ingevuld' : eur(t.bedrag) + ' per jaar');
                 });
             }
+        }
+        if (obpActief()) {
+            var obpTot = grensInWoorden(v.obp), obpDatum = obpGrens();
+            r += rij('Overbruggingspensioen', v.obp.bedrag === null || v.obp.bedrag === undefined
+                ? 'niet ingevuld' : eur(v.obp.bedrag) + ' per jaar');
+            r += rij('Overbruggingspensioen loopt tot', obpTot === null ? 'niet ingevuld'
+                : obpTot + (obpDatum ? ' (' + maandJaarNl(obpDatum) + ')' : ''));
         }
         if (v.aowAan) {
             r += rij('AOW-compensatiepensioen', v.aowJaar === null
@@ -5160,7 +5169,11 @@ var InvaarRente = (function () {
         TREDE_AFGEKEURD: 'Een van uw bedragen kan zo niet worden gebruikt. ' +
             'Hierboven staat bij dat bedrag wat eraan moet veranderen.',
         TREDE_ONVOLLEDIG: 'Een van uw bedragen is nog niet volledig. Vul bij elk ' +
-            'volgend bedrag in vanaf wanneer het ingaat en hoeveel het is.'
+            'volgend bedrag in vanaf wanneer het ingaat en hoeveel het is.',
+        OBP_AFGEKEURD: 'Uw overbruggingspensioen kan zo niet worden gebruikt. ' +
+            'Hierboven staat bij dat bedrag wat eraan moet veranderen.',
+        OBP_ONVOLLEDIG: 'Uw overbruggingspensioen is nog niet volledig. Vul het bedrag per jaar in ' +
+            'en de leeftijd tot wanneer het loopt.'
     };
     var MELDINGTEKST = {
         KNIP_VOOR_INVAARDATUM: null,
@@ -5213,6 +5226,8 @@ var InvaarRente = (function () {
         upo: [{ bruto: null, np: null, laag: null, treden: [], npTreden: [] }],
         meerOp: false,
         meerNp: false,
+        obpAan: false,
+        obp: { bedrag: null, leeftijd: { jaren: '', maanden: '' }, vooraf: false },
         dgKeuze: K.dekkingsgraadSleutelV4(1.398),
         resultaat: null,
         resultaatRevisie: null,
@@ -5580,6 +5595,8 @@ var InvaarRente = (function () {
                 regels += reeksTabel(n, r, 'np');
         }
         var extra = '';
+        if (obpActief())
+            extra += obpTabel();
         if (v.aowAan)
             extra += aowTabel();
         return '<h2 id="staptitel" tabindex="-1">Uw pensioen in de huidige regeling</h2>' +
@@ -5590,6 +5607,8 @@ var InvaarRente = (function () {
             foutenBlok() + regels + extra + totaalBlok(i);
     }
     function ergensTreden(reeks) {
+        if (reeks !== 'np' && obpActief())
+            return true;
         for (var n = 0; n < v.aantalUpo; n++) {
             if (tredenVan(upoRegel(n), reeks).length > 0)
                 return true;
@@ -5763,7 +5782,7 @@ var InvaarRente = (function () {
         }
         uit += '</div>';
         if (!netto && (np ? v.meerNp : v.meerOp)) {
-            var vol = treden.length + 1 >= MAX_TREDEN_SCHERM;
+            var vol = treden.length + 1 + (!np && obpActief() ? 1 : 0) >= MAX_TREDEN_SCHERM;
             uit += vol
                 ? '<p class="noot">Meer dan ' + MAX_TREDEN_SCHERM + ' bedragen kan deze ' +
                     'calculator niet doorrekenen.</p>'
@@ -5802,12 +5821,16 @@ var InvaarRente = (function () {
             return;
         var codes = K.validateForCalculation(ctrl.status().inputs);
         var tekst = '';
-        if (eersteTredeProbleem() !== null) {
+        if (eersteTredeProbleem() !== null || obpProbleem() !== null) {
             vak.textContent = '';
             vak.hidden = true;
             return;
         }
-        if (codes.indexOf('MISSING_CUTOVER') >= 0) {
+        if (obpActief() && obpTreden() === null) {
+            tekst = 'De kapitaalwaarde kan nog niet worden berekend: bij het ' +
+                'overbruggingspensioen ontbreekt nog het bedrag of de leeftijd tot wanneer het loopt.';
+        }
+        else if (codes.indexOf('MISSING_CUTOVER') >= 0) {
             tekst = 'De kapitaalwaarde kan nog niet worden berekend: de leeftijd ' +
                 'waarop het bedrag verandert ontbreekt nog. Vul die in bij het volgende ' +
                 'bedrag hierboven.';
@@ -5905,8 +5928,10 @@ var InvaarRente = (function () {
             return overzichtRij('Pensioen', i.grossAnnual, 'tot-op', 'kv-op', '0');
         }
         var uit = '';
+        var obpEinde = obpActief() ? obpGrens() : null;
         for (var k = 0; k < aantal; k++) {
-            uit += overzichtRij(periodeLabel(samen, k), samen[k].brutoJaar, k === 0 ? 'tot-op' : 'tot-op-' + k, k === 0 ? 'kv-op' : 'kv-op-' + k, String(k));
+            var metObp = obpEinde && (k === 0 || samen[k - 1].tot < obpEinde);
+            uit += overzichtRij(periodeLabel(samen, k, metObp ? 'Pensioen met overbrugging' : 'Pensioen'), samen[k].brutoJaar, k === 0 ? 'tot-op' : 'tot-op-' + k, k === 0 ? 'kv-op' : 'kv-op-' + k, String(k));
         }
         return uit;
     }
@@ -6042,6 +6067,8 @@ var InvaarRente = (function () {
             return k === 0 ? 'bruto' : k === 1 ? 'laag' : 'op' + k;
         if (getal.soort === 'partnerpensioen')
             return k === 0 ? 'np' : k === 1 ? 'npLaag' : 'np' + k;
+        if (getal.soort === 'overbrugging')
+            return 'obp';
         return undefined;
     }
     function regelsVanSoort(sc, soort) {
@@ -6116,10 +6143,13 @@ var InvaarRente = (function () {
             }
             else {
                 vakken += vak('bruto', 'Pensioen in het eerste jaar', null, calc(p.bruto[n]));
-                if (i.highLow) {
+                if (opVakken.length > 1) {
                     vakken += vak('laag', 'Pensioen laag', null, calc(p.laag[n]));
                 }
             }
+            briefVakkenVoor(sc, 'overbrugging').forEach(function (o) {
+                vakken += vak(o.sleutel, o.regel.label, null, calc((p[o.sleutel] || [])[n]));
+            });
             if (i.hasPartner) {
                 if (npVakken.length > 2) {
                     npVakken.forEach(function (o) {
@@ -6171,6 +6201,10 @@ var InvaarRente = (function () {
         if (i.hasPartner) {
             inhoud += jaNee('in-meer-np', 'meerNp', 'Staan er in uw brief meerdere bedragen voor het partnerpensioen?', v.meerNp, 'Bijvoorbeeld een partnerpensioen dat verandert op een bepaalde leeftijd van uw partner.');
         }
+        inhoud += jaNee('in-obp', 'obp', 'Ontvangt u een overbruggingspensioen tot uw AOW-leeftijd?', v.obpAan, 'Dat is een tijdelijk extra bedrag bovenop uw pensioen, dat stopt als uw AOW ingaat. ' +
+            'Op de volgende stap vult u het bedrag in en tot welke leeftijd het loopt. ' +
+            'Vul het dan niet ook in als hoger bedrag bij de vraag naar meerdere bedragen. ' +
+            'Het is iets anders dan het AOW-compensatiepensioen niet verzekerde jaren hieronder.');
         inhoud += jaNee('in-aow', 'aow', 'Heeft u een AOW-compensatiepensioen niet verzekerde jaren met een eigen brief?', v.aowAan, 'Dit is de compensatie voor jaren waarin u niet AOW-verzekerd was. Het is geen ' +
             'overbrugging tot uw AOW-leeftijd: de compensatie gaat in op een leeftijd die van uw regeling ' +
             'afhangt, bijvoorbeeld ' + K.AOWC_INGANGSLEEFTIJD_V4 + ' of 68 jaar, en loopt daarna levenslang door. ' +
@@ -6493,7 +6527,7 @@ var InvaarRente = (function () {
     }
     function pensioenTabel(sc) {
         var rijen = [], kolommen = null;
-        K.rapportWeergaveV4(sc.gebruikteGegevens).blokken.forEach(function (b) {
+        metOverbrugging(K.rapportWeergaveV4(sc.gebruikteGegevens).blokken, sc).forEach(function (b) {
             if (b.soort !== 'kolomtabel' || !b.kolommen || b.kolommen[1] !== 'Nu')
                 return;
             if (!kolommen)
@@ -6590,6 +6624,13 @@ var InvaarRente = (function () {
                 (k.gekozen ? '<span class="sr-only"> (ingevuld)</span>' : '') + '</th>';
         }).join('');
         var rijkop = heeftAow ? 'Verhoging van het totaal' : 'Verhoging';
+        var metObp = !!obpSplitsing(sc);
+        if (metObp && !heeftAow)
+            rijkop = 'Verhoging van pensioen en overbrugging samen';
+        var obpAfwijking = metObp
+            ? '<p class="noot" id="noot-band-obp">Deze rij gaat over uw pensioen en uw overbruggingspensioen ' +
+                'samen, in de periode waarin u beide ontvangt. In de tabel hierboven staan ze apart.</p>'
+            : '';
         var aowAfwijking = heeftAow
             ? '<p class="noot">Deze rij telt uw AOW-compensatiepensioen mee, dat een eigen verhoging ' +
                 'krijgt. Daardoor wijkt het middelste getal iets af van de verhoging in de tabel hierboven: ' +
@@ -6603,7 +6644,7 @@ var InvaarRente = (function () {
             '<caption>Berekende verhoging bij een andere dekkingsgraad</caption>' +
             '<thead><tr><th scope="col">Dekkingsgraad</th>' + kop + '</tr></thead>' +
             '<tbody><tr><th scope="row">' + esc(rijkop) + '</th>' + cellen + '</tr></tbody></table></div>' +
-            aowAfwijking +
+            aowAfwijking + obpAfwijking +
             '<p class="noot">Dit is het effect van de dekkingsgraad op de verhoging die ' +
             '<strong>deze calculator</strong> berekent. Wat ' + esc(K.CONFIG.shortLabel) + ' bij een ' +
             'andere dekkingsgraad uitrekent, kan daarvan afwijken.</p>';
@@ -6651,6 +6692,12 @@ var InvaarRente = (function () {
             'daarna aangepast. De brief houdt daar rekening mee, deze calculator rekent vanaf 1 januari ' +
             '2027. Het pensioen in de brief kan daardoor iets hoger uitkomen, ongeveer een half procent. ' +
             'Het startkapitaal verandert er niet door.</p>';
+        if (obpActief()) {
+            meldingen += '<p class="noot" id="noot-obp">Voor een overbruggingspensioen dat kort loopt, weegt ' +
+                'het halve jaar zonder aanpassing zwaarder dan voor uw pensioen. Hoe ' + esc(K.CONFIG.shortLabel) +
+                ' het overbruggingspensioen in de brief verwerkt, is in deze calculator nog niet aan een brief ' +
+                'getoetst.</p>';
+        }
         var npA = (v.upo[0] || {}).npAow;
         if (ctrl.status().inputs.hasPartner && v.aowAan && !(isFinite(npA) && npA > 0)) {
             meldingen += '<p class="noot" id="noot-np-aow">Zit er in uw partnerpensioen een deel ' +
@@ -6843,6 +6890,11 @@ var InvaarRente = (function () {
             rij('AOW-deel in het partnerpensioen', getal2(rond2(aowDeel * 100)) + ' van het partnerpensioen, ingang ' +
                 (ingangTekst('aowDeel') || NIET_INGEVULD), 'stap 2');
         }
+        if (obpActief() && obpGrens()) {
+            rij('Overbruggingspensioen', 'tot ' + maandJaarNl(obpGrens()), 'stap 2');
+        }
+        var obpRegels = regels.filter(function (x) { return x.soort === 'overbrugging'; });
+        var splitsing = obpSplitsing(sc);
         var opRegels = regels.filter(function (x) { return x.soort === 'pensioen'; });
         var npRegels = regels.filter(function (x) { return x.soort === 'partnerpensioen'; });
         var aowRegel = regels.filter(function (x) { return x.soort === 'aowCompensatie'; })[0];
@@ -6851,6 +6903,10 @@ var InvaarRente = (function () {
         var kvAow = aowU && ok(aowU.KV) ? aowU.KV : 0;
         var kvTot = (ok(m1.KV_OP) ? m1.KV_OP : 0) + (ok(m1.KV_NP) ? m1.KV_NP : 0) + kvAow;
         var kvVan = function (x) {
+            if (x.soort === 'overbrugging')
+                return splitsing ? splitsing.obp.kv : null;
+            if (x.soort === 'pensioen' && splitsing)
+                return (splitsing.pensioen[x.index] || {}).kv;
             if (x.soort === 'pensioen')
                 return opRegels.length === 1 ? m1.KV_OP : kvOp[x.index];
             if (x.soort === 'partnerpensioen')
@@ -6860,7 +6916,7 @@ var InvaarRente = (function () {
         if (ok(basis) && kvTot > 0) {
             r.push('');
             rij('MIJN BEDRAGEN IN DE HUIDIGE REGELING, IN VERHOUDING', 'bedrag ten opzichte van het ' + (opRegels.length > 1 ? 'eerste pensioenbedrag' : 'pensioen'), 'deel van de totale waarde, berekend');
-            opRegels.concat(npRegels, aowRegel ? [aowRegel] : []).forEach(function (x) {
+            opRegels.concat(obpRegels, npRegels, aowRegel ? [aowRegel] : []).forEach(function (x) {
                 rij(naam(x.label), pp(x.eigenVoor, basis), pp(kvVan(x), kvTot));
             });
         }
@@ -6883,8 +6939,9 @@ var InvaarRente = (function () {
         }
         var kap = [];
         if (sc) {
-            if (opRegels.length > 1 && ok(sc.verhoudingOP)) {
-                kap.push(['Stijging van de waarde van het pensioen, alle perioden', NIET_IN_BRIEF,
+            if ((opRegels.length > 1 || obpRegels.length) && ok(sc.verhoudingOP)) {
+                kap.push([obpRegels.length ? 'Stijging van de waarde van het pensioen en de overbrugging samen'
+                        : 'Stijging van de waarde van het pensioen, alle perioden', NIET_IN_BRIEF,
                     'berekend ' + pv(sc.verhoudingOP - 1, NIET_BEREKEND)]);
             }
             if (npRegels.length > 1 && ok(sc.verhoudingNP)) {
@@ -7130,7 +7187,7 @@ var InvaarRente = (function () {
             return '<h2 id="staptitel" tabindex="-1">De opbouw van uw verhoging</h2>' +
                 '<p>Er is nog geen berekening beschikbaar.</p>';
         }
-        var blokken = K.rapportWeergaveV4(sc.gebruikteGegevens).blokken;
+        var blokken = metOverbrugging(K.rapportWeergaveV4(sc.gebruikteGegevens).blokken, sc);
         var vanaf = 0;
         for (var i = 0; i < blokken.length; i++) {
             if (blokken[i].soort === 'kop' && blokken[i].tekst.indexOf('4.') === 0) {
@@ -7144,6 +7201,17 @@ var InvaarRente = (function () {
             return { soort: 'kop', tekst: b.tekst.replace(/^\d+\.\s*/, '') };
         });
         var romp = secties.filter(function (b) { return b.soort !== 'voetnoot'; });
+        var spl = obpSplitsing(sc);
+        if (spl) {
+            romp = romp.concat([{ soort: 'noot', tekst: 'In de kapitaalwaarde van het ouderdomspensioen zit ook ' +
+                        'uw overbruggingspensioen tot ' + maandJaarNl(spl.einde) + '. Het overbruggingspensioen loopt kort ' +
+                        'en krijgt daarom een kleiner deel van de buffer dan het pensioen dat levenslang doorloopt.' }]);
+        }
+        else if (obpActief() && obpGrens()) {
+            romp = romp.concat([{ soort: 'noot', tekst: 'Uw overbruggingspensioen tot ' + maandJaarNl(obpGrens()) +
+                        ' zit in de bedragen van uw ouderdomspensioen hierboven. Omdat uw pensioen in die periode ' +
+                        'stijgt, kan de calculator het niet op een eigen regel tonen.' }]);
+        }
         if (alleenRomp)
             return rapportHtml({ blokken: romp }) + dekkingsgraadBand(sc, !!sc.aowCompensatie);
         return '<h2 id="staptitel" tabindex="-1">De opbouw van uw verhoging</h2>' +
@@ -7608,6 +7676,28 @@ var InvaarRente = (function () {
         return null;
     }
     function werkTredeMeldingenBij() {
+        var obpRij = document.querySelector('.reeks-rij[data-obp]');
+        if (obpRij) {
+            var obpTekst = obpProbleem();
+            var obpMelding = obpRij.querySelector('.trede-tevroeg');
+            if (obpTekst === null) {
+                if (obpMelding)
+                    obpMelding.parentNode.removeChild(obpMelding);
+            }
+            else {
+                if (!obpMelding) {
+                    obpRij.insertAdjacentHTML('beforeend', '<p class="noot trede-tevroeg"></p>');
+                    obpMelding = obpRij.querySelector('.trede-tevroeg');
+                }
+                obpMelding.textContent = obpTekst;
+            }
+            var obpEtiket = document.querySelector('label[for="in-obp"]');
+            if (obpEtiket)
+                obpEtiket.textContent = obpLabel();
+            var obpUitleg = document.getElementById('hint-obp');
+            if (obpUitleg)
+                obpUitleg.textContent = obpHint();
+        }
         REEKSEN.forEach(function (reeks) {
             for (var n = 0; n < v.aantalUpo; n++) {
                 var treden = tredenVan(upoRegel(n), reeks);
@@ -7769,13 +7859,181 @@ var InvaarRente = (function () {
         lijst.push({ tot: null, brutoJaar: vorig });
         return lijst;
     }
-    function samengevoegdProfiel(reeks) {
+    function aowLeeftijdVan(dobDeel) {
+        var iso = isoUit(dobDeel);
+        if (!iso)
+            return null;
+        if (iso <= '1960-12-31')
+            return { jaren: '67', maanden: '0' };
+        if (iso <= '1965-09-30')
+            return { jaren: '67', maanden: '3' };
+        return null;
+    }
+    function obpActief() { return v.obpAan && ctrl.status().inputs.route !== 'netto'; }
+    function obpGrens() { return knipdatumUitLeeftijd(v.obp.leeftijd, v.dob); }
+    function obpVoorinvullen() {
+        if (!v.obpAan)
+            return;
+        if (v.obp.leeftijd.jaren !== '' && !v.obp.vooraf)
+            return;
+        var aow = aowLeeftijdVan(v.dob);
+        var datum = aow ? knipdatumUitLeeftijd(aow, v.dob) : null;
+        if (aow && datum && datum > K.CONFIG.invaardatum) {
+            v.obp.leeftijd = { jaren: aow.jaren, maanden: aow.maanden };
+            v.obp.vooraf = true;
+        }
+        else if (v.obp.vooraf) {
+            v.obp.leeftijd = { jaren: '', maanden: '' };
+            v.obp.vooraf = false;
+        }
+    }
+    function obpProbleem() {
+        if (!obpActief())
+            return null;
+        var grens = obpGrens();
+        if (grens !== null && grens <= K.CONFIG.invaardatum) {
+            return 'Deze leeftijd valt op of v\u00f3\u00f3r ' + datumNl(K.CONFIG.invaardatum) +
+                ', de datum waarop wordt ingevaren. Een overbruggingspensioen dat dan al is ' +
+                'ge\u00ebindigd, telt niet mee: kies dan op stap 1 Nee.';
+        }
+        return null;
+    }
+    function obpTreden() {
+        var grens = obpGrens(), bedrag = v.obp.bedrag;
+        if (grens === null || grens <= K.CONFIG.invaardatum)
+            return null;
+        if (!(typeof bedrag === 'number' && isFinite(bedrag) && bedrag > 0))
+            return null;
+        return [{ tot: grens, brutoJaar: bedrag }, { tot: null, brutoJaar: 0 }];
+    }
+    function obpLabel() {
+        var tot = grensInWoorden(v.obp), nu = leeftijdOpInvaardatum();
+        if (tot === null || obpProbleem() !== null) {
+            return 'Overbruggingspensioen op ' + datumNl(K.CONFIG.invaardatum);
+        }
+        return 'Overbruggingspensioen van ' + datumNl(K.CONFIG.invaardatum) +
+            (nu === null ? '' : ' (' + nu + ')') + ' tot ' + tot;
+    }
+    function obpHint() {
+        var aow = aowLeeftijdVan(v.dob);
+        var woorden = aow ? grensInWoorden({ leeftijd: aow }) : null;
+        return 'Vul het extra bedrag per jaar in dat u tot die leeftijd bovenop uw pensioen ontvangt, ' +
+            'niet het totaal. Bij Pensioen hierboven hoort dan uw pensioen zonder de overbrugging. ' +
+            (v.obp.vooraf && woorden
+                ? 'De leeftijd is vooraf ingevuld met uw AOW-leeftijd, ' + woorden + '. Noemt uw brief of ' +
+                    'UPO een andere leeftijd, pas haar dan aan.'
+                : aow ? 'Neem de leeftijd over uit uw brief of UPO.'
+                    : 'Uw AOW-leeftijd staat nog niet vast. Neem de leeftijd over uit uw brief of UPO.');
+    }
+    function obpTabel() {
+        var p = obpProbleem();
+        return '<div class="reeks" data-reeksblok="obp">' +
+            '<h3 class="reeks-naam">Overbruggingspensioen tot uw AOW-leeftijd</h3>' +
+            '<div class="reeks-tabel">' +
+            '<div class="reeks-kop" aria-hidden="true"><span>Periode</span></div>' +
+            '<div class="reeks-rij" data-obp="1" data-trede="obp">' +
+            '<label class="reeks-periode" for="in-obp">' + esc(obpLabel()) + '</label>' +
+            '<div class="reeks-grens">' +
+            leeftijdVelden('obp', v.obp.leeftijd, 'Tot welke leeftijd loopt uw overbruggingspensioen?', null, 'op') +
+            '</div>' +
+            '<div class="reeks-bedrag">' + geldInvoer('in-obp', 'data-bedrag="obpJaar"', v.obp.bedrag) + '</div>' +
+            '<div class="reeks-actie"></div>' +
+            (p ? '<p class="noot trede-tevroeg">' + esc(p) + '</p>' : '') +
+            '</div></div>' +
+            '<p class="hint" id="hint-obp">' + esc(obpHint()) + '</p>' +
+            '</div>';
+    }
+    function obpSplitsing(sc) {
+        if (!sc || !obpActief())
+            return null;
+        var reeks = obpTreden();
+        var samen = samengevoegdProfiel('op'), zonder = samengevoegdProfiel('op', true);
+        var per = sc.verhoudingOPPerPeriode;
+        var tr = sc.tussenresultaten || {};
+        var lagen = tr.lagenOP, kvPer = (tr.m1 || {}).KV_OP_perPeriode;
+        if (!reeks || !samen || !zonder || !per || !lagen || per.length !== samen.length)
+            return null;
+        var einde = reeks[0].tot, bedrag = reeks[0].brutoJaar;
+        var k = 0;
+        while (k < samen.length && samen[k].tot !== null && samen[k].tot <= einde)
+            k++;
+        if (k === 0 || samen[k - 1].tot !== einde)
+            return null;
+        var laag = null;
+        lagen.forEach(function (l) {
+            if (l.vanPeriode === 0 && l.totPeriode === k && l.bedrag >= bedrag - 1e-6)
+                laag = l;
+        });
+        if (!laag)
+            return null;
+        var ratio = laag.verhouding;
+        var kvDeel = function (m, deel) {
+            return kvPer && isFinite(kvPer[m]) && samen[m].brutoJaar > 0 ? kvPer[m] * deel / samen[m].brutoJaar : 0;
+        };
+        var pensioen = zonder.map(function (t, p) {
+            var begin = p === 0 ? K.CONFIG.invaardatum : zonder[p - 1].tot;
+            var m = 0;
+            while (m < samen.length - 1 && samen[m].tot !== null && samen[m].tot <= begin)
+                m++;
+            var na = samen[m].brutoJaar * per[m] - (begin < einde ? bedrag * ratio : 0);
+            var kv = 0;
+            for (var x = m; x < samen.length; x++) {
+                var start = x === 0 ? K.CONFIG.invaardatum : samen[x - 1].tot;
+                if (t.tot !== null && start >= t.tot)
+                    break;
+                kv += kvDeel(x, samen[x].brutoJaar - (start < einde ? bedrag : 0));
+            }
+            return { nu: t.brutoJaar, na: na, kv: kv };
+        });
+        var kvObp = 0;
+        for (var y = 0; y < k; y++)
+            kvObp += kvDeel(y, bedrag);
+        return { einde: einde, zonder: zonder, pensioen: pensioen,
+            obp: { nu: bedrag, na: bedrag * ratio, kv: kvObp, ratio: ratio } };
+    }
+    function metOverbrugging(blokken, sc) {
+        var s = obpSplitsing(sc);
+        if (!s)
+            return blokken;
+        var regel = function (label, soort, index, nu, na) {
+            var a = Math.round(nu), b = Math.round(na);
+            return { label: label, waarden: [eur(a), eur(b), pctGetekend(a > 0 ? b / a - 1 : 0)],
+                getal: { soort: soort, index: index, nu: nu, na: na } };
+        };
+        return blokken.map(function (b) {
+            if (b.soort !== 'kolomtabel' || !b.kolommen || b.kolommen[1] !== 'Nu')
+                return b;
+            var plek = -1, rest = [];
+            b.rijen.forEach(function (r) {
+                if (r.getal && r.getal.soort === 'pensioen') {
+                    if (plek < 0)
+                        plek = rest.length;
+                }
+                else
+                    rest.push(r);
+            });
+            if (plek < 0)
+                return b;
+            var nieuw = s.pensioen.map(function (p, x) {
+                return regel(periodeLabel(s.zonder, x, 'Ouderdomspensioen'), 'pensioen', x, p.nu, p.na);
+            });
+            nieuw.push(regel('Overbruggingspensioen tot ' + maandJaarNl(s.einde), 'overbrugging', 0, s.obp.nu, s.obp.na));
+            return Object.assign({}, b, { rijen: rest.slice(0, plek).concat(nieuw, rest.slice(plek)) });
+        });
+    }
+    function samengevoegdProfiel(reeks, zonderObp) {
         var perUpo = [];
         for (var n = 0; n < v.aantalUpo; n++) {
             var lijst = upoTreden(n, reeks);
             if (lijst === null)
                 return null;
             perUpo.push(lijst);
+        }
+        if (reeks !== 'np' && !zonderObp && obpActief()) {
+            var obpReeks = obpTreden();
+            if (obpReeks === null)
+                return null;
+            perUpo.push(obpReeks);
         }
         if (perUpo.length === 0)
             return null;
@@ -7793,7 +8051,10 @@ var InvaarRente = (function () {
             }
             return leeg ? null : t;
         };
-        dispatch('brutoJaar', som('bruto'));
+        var eersteBedrag = som('bruto');
+        if (eersteBedrag !== null && obpActief() && obpTreden() !== null)
+            eersteBedrag += v.obp.bedrag;
+        dispatch('brutoJaar', eersteBedrag);
         tredenNaarKern();
         partnerNaarKern(som('np'));
         werkTotaalBij();
@@ -7940,6 +8201,8 @@ var InvaarRente = (function () {
             opnieuw = true;
         }
         datumNaarKern(naam);
+        if (naam === 'dob')
+            obpVoorinvullen();
         if (naam === 'dob' || naam === 'dobPartner')
             upoNaarKern();
         if (!opnieuw)
@@ -7998,6 +8261,10 @@ var InvaarRente = (function () {
                 return;
             lft = tr.leeftijd;
         }
+        if (naam === 'obp') {
+            lft = v.obp.leeftijd;
+            v.obp.vooraf = false;
+        }
         lft[deel] = waarde;
         v.fouten = [];
         if (naam === 'knipl')
@@ -8019,6 +8286,11 @@ var InvaarRente = (function () {
     }
     function bedragNaarKern(naam, ruw) {
         var waarde = naarGetal(ruw);
+        if (naam === 'obpJaar') {
+            v.obp.bedrag = waarde;
+            upoNaarKern();
+            return;
+        }
         if (naam === 'aowJaar' || naam === 'aowPartnerJaar') {
             v[naam] = waarde;
             aowNaarKern();
@@ -8033,6 +8305,15 @@ var InvaarRente = (function () {
     function jaNeeNaarKern(naam, aan) {
         if (naam === 'meerOp' || naam === 'meerNp') {
             v[naam] = aan;
+            upoNaarKern();
+            return;
+        }
+        if (naam === 'obp') {
+            v.obpAan = aan;
+            if (!aan)
+                v.obp = { bedrag: null, leeftijd: { jaren: '', maanden: '' }, vooraf: false };
+            else
+                obpVoorinvullen();
             upoNaarKern();
             return;
         }
@@ -8107,7 +8388,7 @@ var InvaarRente = (function () {
             var nBij = Number(bij.dataset.tredebij);
             var reeksBij = bij.dataset.reeks === 'np' ? 'np' : 'op';
             var lijstBij = tredenVan(upoRegel(nBij), reeksBij);
-            if (lijstBij.length + 1 < MAX_TREDEN_SCHERM) {
+            if (lijstBij.length + 1 + (reeksBij === 'op' && obpActief() ? 1 : 0) < MAX_TREDEN_SCHERM) {
                 lijstBij.push(legeTrede());
                 v.fouten = [];
                 upoNaarKern();
@@ -8205,8 +8486,10 @@ var InvaarRente = (function () {
             }
             if (huidigeStap() === 'nu') {
                 if (!reeksGeldig()) {
-                    v.fouten = [eersteTredeProbleem() !== null
-                            ? 'TREDE_AFGEKEURD' : 'TREDE_ONVOLLEDIG'];
+                    v.fouten = [eersteTredeProbleem() !== null ? 'TREDE_AFGEKEURD'
+                            : obpProbleem() !== null ? 'OBP_AFGEKEURD'
+                                : obpActief() && obpTreden() === null ? 'OBP_ONVOLLEDIG'
+                                    : 'TREDE_ONVOLLEDIG'];
                     render('fout');
                     return;
                 }
