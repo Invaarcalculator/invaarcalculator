@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  InvaarVergelijker v1.3.1 (standaardmethode), onderdeel van Invaarcalculator®
+  InvaarVergelijker v1.3.2 (standaardmethode), onderdeel van Invaarcalculator®
   Build: 2026-12-02
 
   Onafhankelijk rekenhulpmiddel voor SSPF-deelnemers.
@@ -21,7 +21,7 @@
 <html lang="nl">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-RXysYmr6uKr+fX+ftgZmTR1PkxIJ/T2fl33RN7KXlZE=' 'sha256-+ZYq8N6FHyu1Y0tiwvv6VYXe5DYnIanvMbHpL/lJyjs=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-RXysYmr6uKr+fX+ftgZmTR1PkxIJ/T2fl33RN7KXlZE=' 'sha256-kaCTNvKofjn3r0VXjcy8GRORqwRLd6H/gxutHmP0qGw=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>InvaarVergelijker</title>
 <meta name="description" content="Vergelijk zelf de persoonlijke berekening van uw pensioen na het invaren en leg uw eigen uitkomst naast wat uw pensioenfonds u schreef. Rekent volledig in uw eigen browser.">
@@ -4967,7 +4967,7 @@ var InvaarRente = (function () {
         return;
     }
     var METHODE = 'standaard';
-    var VERSIE = '1.3.1';
+    var VERSIE = '1.3.2';
     var IS_INDEXATIEMETHODE = METHODE === 'sspf';
     var DG_MAX = Math.max.apply(null, K.CONFIG.dekkingsgraden);
     var DG_MAX_TEKST = (DG_MAX * 100).toLocaleString('nl-NL', { maximumFractionDigits: 1 }) + '%';
@@ -6780,10 +6780,36 @@ var InvaarRente = (function () {
         var s = ctrl.status(), i = s.inputs;
         var g = function (x) { return x === 'V' ? 'vrouw' : 'man'; };
         var ok = function (x) { return x !== null && x !== undefined && isFinite(x); };
-        var pv = function (x) { return ok(x) ? pctGetekend(x).replace(/ /g, ' ') : '-'; };
-        var px = function (x) { return ok(x) ? pctKort(x * 100, 2) : '-'; };
+        var NIET_INGEVULD = 'niet ingevuld', NIET_BEREKEND = 'niet berekend', NIET_IN_BRIEF = 'staat niet in de brief';
+        var HIER = ' (niet op een scherm)';
+        var STAP = function (n) { return ' (stap ' + n + ')'; };
+        var rond2 = function (procent) { return Math.round(procent * 100) / 100; };
+        var getal2 = function (procent) {
+            return Math.abs(procent).toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
+        };
+        var pv = function (x, leeg) {
+            if (!ok(x))
+                return leeg;
+            var a = rond2(x * 100);
+            return (a < 0 ? '−' : '+') + getal2(a);
+        };
+        var px = function (x, leeg) {
+            if (!ok(x))
+                return leeg;
+            var a = rond2(x * 100);
+            return (a < 0 ? '−' : '') + getal2(a);
+        };
         var pp = function (teller, noemer) {
-            return ok(teller) && ok(noemer) && noemer > 0 ? pctKort(teller / noemer * 100, 1) : '-';
+            return ok(teller) && ok(noemer) && noemer > 0 ? getal2(rond2(teller / noemer * 100)) : NIET_BEREKEND;
+        };
+        var tegenover = function (brief, berekend) {
+            if (!ok(brief))
+                return NIET_INGEVULD;
+            if (!(ok(berekend) && berekend > 0))
+                return NIET_BEREKEND;
+            var a = rond2((brief / berekend - 1) * 100);
+            return a === 0 ? 'de brief is gelijk aan berekend'
+                : 'de brief is ' + getal2(a) + (a < 0 ? ' lager' : ' hoger') + ' dan berekend';
         };
         var AOW_LABEL = 'AOW-compensatie (aparte brief)';
         var naam = function (label) {
@@ -6795,47 +6821,29 @@ var InvaarRente = (function () {
         var sc = huidigScenario();
         var tr = sc && sc.tussenresultaten || {};
         var m1 = tr.m1 || {}, aowU = tr.aowUitkomst;
-        r.push('InvaarVergelijker mijn resultaten');
-        rij('Versie ' + VERSIE, IS_INDEXATIEMETHODE ? 'indexatiemethode' : 'standaardmethode', 'berekend ' + (v.berekendOp || 'onbekend'));
-        r.push('Laatste kolom: de stap waar het getal staat; "berekend" = door de calculator; ' +
-            '"alleen hier" = niet op een scherm.');
+        r.push('InvaarVergelijker: mijn resultaten');
+        rij('Versie ' + VERSIE, IS_INDEXATIEMETHODE ? 'indexatiemethode' : 'standaardmethode', v.berekendOp || 'tijdstip onbekend');
+        r.push('In dit bericht staan geen bedragen in euro’s en geen naam.');
+        r.push('"brief" = uit de brief van SSPF. "berekend" = door de calculator. ' +
+            '"stap 6" = de stap in de calculator waar het getal staat.');
         r.push('');
-        r.push('INVOER');
+        r.push('WAT IK HEB INGEVULD');
         rij('Deelnemer', g(s.geslacht) + ', ' + maandJaarNl(i.birthDate), 'stap 1');
         if (i.hasPartner)
             rij('Partner', g(s.partnerGeslacht) + ', ' + maandJaarNl(i.partnerBirthDate), 'stap 1');
         var dgNu = briefDg();
-        rij('Dekkingsgraad', (dgTekst() || '-') +
+        rij('Dekkingsgraad', (dgTekst() || NIET_INGEVULD) +
             (dgNu !== null && Math.abs(dgNu - DG_BRIEF) > 1e-9
                 ? ' (wijkt af; de brief is gebaseerd op ' + pctKort(DG_BRIEF * 100, 1) + ', 31 juli 2026)' : ''), 'stap 3');
-        rij('RTS van DNB', rtsTekst(), 'stap 3');
+        rij('Rente', 'RTS van DNB van ' + rtsTekst(), 'stap 3');
         if (v.aowAan) {
-            rij('Ingang ' + AOW_LABEL, ingangTekst('aow') || '-', 'stap 2');
+            rij('Ingang ' + AOW_LABEL, ingangTekst('aow') || NIET_INGEVULD, 'stap 2');
         }
         var aowDeel = i.hasPartner ? aowPctBrief(0) : 0;
         if (aowDeel > 0 && isFinite(aowDeel)) {
-            rij('AOW-deel in het partnerpensioen', pctKort(aowDeel * 100, 1) + ' van het partnerpensioen, ingang ' +
-                (ingangTekst('aowDeel') || '-'), 'stap 2');
+            rij('AOW-deel in het partnerpensioen', getal2(rond2(aowDeel * 100)) + ' van het partnerpensioen, ingang ' +
+                (ingangTekst('aowDeel') || NIET_INGEVULD), 'stap 2');
         }
-        r.push('');
-        r.push('MODEL');
-        if (IS_INDEXATIEMETHODE) {
-            var iu = tr.indexatieUitkomst;
-            if (iu && ok(iu.al) && ok(iu.iv)) {
-                rij('Aandeel van de verwachte indexatie', pctKort(iu.al * 100, 1) + ' van ' + pctKort(iu.iv * 100, 2), 'berekend, alleen hier');
-            }
-        }
-        else {
-            var ijk = K.CONFIG.model && K.CONFIG.model.ijkfactorOverschot;
-            rij('Correctiefactor op het overschot', ok(ijk)
-                ? ijk.toLocaleString('nl-NL', { minimumFractionDigits: 4, maximumFractionDigits: 4 }) : '-', 'vast, alleen hier');
-        }
-        var geval = renteGeval();
-        var rente = geval ? Z.curve.gelijkeRente(geval, 0) : null;
-        rij('Rekenrente', ok(rente) ? pctKort(rente * 100, 3) : '-', 'berekend uit de RTS, alleen hier');
-        var kernMeldingen = (v.resultaat && v.resultaat.meldingen || []).map(function (m) { return m.code; });
-        if (kernMeldingen.length)
-            rij('Meldingen', kernMeldingen.join(', '), 'stap 6');
         var opRegels = regels.filter(function (x) { return x.soort === 'pensioen'; });
         var npRegels = regels.filter(function (x) { return x.soort === 'partnerpensioen'; });
         var aowRegel = regels.filter(function (x) { return x.soort === 'aowCompensatie'; })[0];
@@ -6852,55 +6860,80 @@ var InvaarRente = (function () {
         };
         if (ok(basis) && kvTot > 0) {
             r.push('');
-            rij('HUIDIGE REGELING', 'bedrag als % van het eerste pensioenbedrag', 'aandeel in de kapitaalwaarde (berekend)', 'uit de bedragen van stap 2, alleen hier');
+            rij('MIJN BEDRAGEN IN DE HUIDIGE REGELING, IN VERHOUDING' + HIER, 'bedrag ten opzichte van het ' + (opRegels.length > 1 ? 'eerste pensioenbedrag' : 'pensioen'), 'deel van de totale waarde, berekend');
             opRegels.concat(npRegels, aowRegel ? [aowRegel] : []).forEach(function (x) {
                 rij(naam(x.label), pp(x.eigenVoor, basis), pp(kvVan(x), kvTot));
             });
         }
         r.push('');
-        rij('VERHOGING', 'brief', 'berekend', 'stap 6');
+        rij('DE VERHOGING' + STAP(6), 'brief', 'berekend');
         regels.forEach(function (x) {
             if (x.kapitaal)
                 return;
-            rij(naam(x.label), pv(groei(x.eigenVoor, x.briefNa)), pv(groei(x.eigenVoor, x.eigenNaExact)));
+            rij(naam(x.label), pv(groei(x.eigenVoor, x.briefNa), NIET_INGEVULD), pv(groei(x.eigenVoor, x.eigenNaExact), NIET_BEREKEND));
         });
-        if (sc) {
-            if (opRegels.length > 1 && ok(sc.verhoudingOP)) {
-                rij('Kapitaal van het pensioen, alle perioden', '-', pv(sc.verhoudingOP - 1), 'alleen hier');
-            }
-            if (npRegels.length > 1 && ok(sc.verhoudingNP)) {
-                rij('Kapitaal van het partnerpensioen, alle perioden', '-', pv(sc.verhoudingNP - 1), 'alleen hier');
-            }
-            if (ok(sc.verhouding)) {
-                rij('Kapitaal van pensioen en partnerpensioen', '-', pv(sc.verhouding - 1), 'stap 4');
-            }
-        }
         if (!IS_INDEXATIEMETHODE) {
             var ix = indexatieUitkomst(regels, groei);
             if (ix) {
                 r.push('');
-                rij('INDEXATIE PER JAAR', 'brief', 'berekend', 'stap 6');
+                rij('DE VERHOGING OMGEREKEND NAAR INDEXATIE PER JAAR' + STAP(6), 'brief', 'berekend');
                 ix.soorten.forEach(function (so) {
-                    rij(so.sleutel === 'aowCompensatie' ? AOW_LABEL : so.label, px(ix.brief ? ix.brief[so.sleutel] : null), px(ix.eigen[so.sleutel]));
+                    rij(so.sleutel === 'aowCompensatie' ? AOW_LABEL : so.label, px(ix.brief ? ix.brief[so.sleutel] : null, NIET_INGEVULD), px(ix.eigen[so.sleutel], NIET_BEREKEND));
                 });
+            }
+        }
+        var kap = [];
+        if (sc) {
+            if (opRegels.length > 1 && ok(sc.verhoudingOP)) {
+                kap.push(['Stijging van de waarde van het pensioen, alle perioden' + HIER, NIET_IN_BRIEF,
+                    'berekend ' + pv(sc.verhoudingOP - 1, NIET_BEREKEND)]);
+            }
+            if (npRegels.length > 1 && ok(sc.verhoudingNP)) {
+                kap.push(['Stijging van de waarde van het partnerpensioen, alle perioden' + HIER, NIET_IN_BRIEF,
+                    'berekend ' + pv(sc.verhoudingNP - 1, NIET_BEREKEND)]);
+            }
+            if (ok(sc.verhouding)) {
+                kap.push(['Stijging van de waarde van pensioen en partnerpensioen samen' + STAP(4), NIET_IN_BRIEF,
+                    'berekend ' + pv(sc.verhouding - 1, NIET_BEREKEND)]);
             }
         }
         var kapRegel = regels.filter(function (x) { return x.kapitaal; })[0];
         if (kapRegel && sc) {
-            r.push('');
-            rij('STARTKAPITAAL', 'brief ten opzichte van berekend');
-            rij('Alle brieven samen', ok(kapRegel.briefNa) && ok(kapRegel.eigenNa) && kapRegel.eigenNa > 0
-                ? pv(kapRegel.briefNa / kapRegel.eigenNa - 1) : '-', 'stap 6');
+            kap.push(['Startkapitaal' + (v.aowAan ? ', alle brieven samen' : '') + STAP(6),
+                tegenover(kapRegel.briefNa, kapRegel.eigenNa)]);
             var kBrief = (v.briefUpo[0] || {}).kapitaal, kAow = v.briefAowKapitaal;
             if (v.aowAan && aowU && ok(aowU.ppk) && ok(kBrief) && ok(kAow) && v.aantalUpo === 1 &&
                 ok(sc.pensioenkapitaalNaInvaren) && sc.pensioenkapitaalNaInvaren > 0 && aowU.ppk > 0) {
-                rij('Brief van het pensioen', pv(kBrief / sc.pensioenkapitaalNaInvaren - 1), 'alleen hier');
-                rij('Brief van de AOW-compensatie', pv(kAow / aowU.ppk - 1), 'alleen hier');
-                rij('Aandeel van de brief van de AOW-compensatie', 'brief ' + pp(kAow, kBrief + kAow) + ', berekend ' + pp(aowU.ppk, sc.pensioenkapitaalNaInvaren + aowU.ppk), 'alleen hier');
+                kap.push(['Startkapitaal, brief van het pensioen' + HIER, tegenover(kBrief, sc.pensioenkapitaalNaInvaren)]);
+                kap.push(['Startkapitaal, brief van de AOW-compensatie' + HIER, tegenover(kAow, aowU.ppk)]);
+                kap.push(['Aandeel van de brief van de AOW-compensatie in het startkapitaal' + HIER,
+                    'brief ' + pp(kAow, kBrief + kAow), 'berekend ' + pp(aowU.ppk, sc.pensioenkapitaalNaInvaren + aowU.ppk)]);
             }
         }
+        if (kap.length) {
+            r.push('');
+            r.push('KAPITAAL');
+            kap.forEach(function (k) { rij.apply(null, k); });
+        }
         r.push('');
-        r.push('Geen bedragen in dit bericht.');
+        r.push('REKENINSTELLINGEN VAN DEZE VERSIE' + HIER);
+        if (IS_INDEXATIEMETHODE) {
+            var iu = tr.indexatieUitkomst;
+            if (iu && ok(iu.al) && ok(iu.iv)) {
+                rij('Aandeel van de verwachte indexatie', pctKort(iu.al * 100, 1) + ' van ' + pctKort(iu.iv * 100, 2));
+            }
+        }
+        else {
+            var ijk = K.CONFIG.model && K.CONFIG.model.ijkfactorOverschot;
+            rij('Correctiefactor op het overschot', ok(ijk)
+                ? ijk.toLocaleString('nl-NL', { minimumFractionDigits: 4, maximumFractionDigits: 4 }) : NIET_BEREKEND);
+        }
+        var geval = renteGeval();
+        var rente = geval ? Z.curve.gelijkeRente(geval, 0) : null;
+        rij('Rekenrente bij deze RTS', ok(rente) ? pctKort(rente * 100, 3) : NIET_BEREKEND);
+        var kernMeldingen = (v.resultaat && v.resultaat.meldingen || []).map(function (m) { return m.code; });
+        if (kernMeldingen.length)
+            rij('Meldingen van de calculator' + STAP(6), kernMeldingen.join(', '));
         return r.join('\r\n');
     }
     function deelBlok(regels, groei) {
