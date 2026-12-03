@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  InvaarVergelijker v1.5.0 (standaardmethode), onderdeel van Invaarcalculator®
+  InvaarVergelijker v1.6.0 (standaardmethode), onderdeel van Invaarcalculator®
   Build: 2026-12-03
 
   Onafhankelijk rekenhulpmiddel voor SSPF-deelnemers.
@@ -21,7 +21,7 @@
 <html lang="nl">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-LIfJw/idG77lUIEBTz0R92O2vxJS7JEqwjbUlXokr4I=' 'sha256-qe3Z18wxZW2dvtwGCYhud5uvg1mR9q9vNgfUbkvCQqY=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-YxZ2bUv6f/WN6kz/UGAqONiwA89PnjULkWdpGczbhfU=' 'sha256-C7/LVljTjn1HHJgoIAUtcyo/eTyp7GMsAWlRQIT2mbU=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>InvaarVergelijker</title>
 <meta name="description" content="Vergelijk zelf de persoonlijke berekening van uw pensioen na het invaren en leg uw eigen uitkomst naast wat uw pensioenfonds u schreef. Rekent volledig in uw eigen browser.">
@@ -2191,8 +2191,10 @@ h2 + .reeks { margin-top: 1rem; }
                 annuiteitsconventie: 'arrears',
                 pi: 0,
                 omega: 120,
-                spreidingN: 20,
-                ijkfactorOverschot: 1.016,
+                spreidingN: 1000,
+                ijkfactorOverschot: 1.053,
+                partnerLeeftijdsverschil: 3,
+                uitkeringUitstelMaanden: 6,
                 kostenOpslagPct: null,
                 uitvoeringskostenJaarlijks: null,
                 compensatieMu: 55,
@@ -2404,6 +2406,19 @@ h2 + .reeks { margin-top: 1rem; }
             }
             return invoer.pensioen.brutoJaar ?? null;
         }
+        function waarderingsPartnerDatumV4(geboortedatum, geslacht, partnerGeboortedatum, config) {
+            if (!partnerGeboortedatum)
+                return null;
+            const v = config.model.partnerLeeftijdsverschil;
+            if (typeof v !== 'number' || !Number.isFinite(v) || !geboortedatum ||
+                !/^\d{4}-\d{2}-\d{2}$/.test(geboortedatum))
+                return partnerGeboortedatum;
+            const jaar = Number(geboortedatum.slice(0, 4)) + (geslacht === 'V' ? -v : v);
+            let rest = geboortedatum.slice(4);
+            if (rest === '-02-29' && !((jaar % 4 === 0 && jaar % 100 !== 0) || jaar % 400 === 0))
+                rest = '-02-28';
+            return String(jaar).padStart(4, '0') + rest;
+        }
         function bereidVoorV4(invoer, config) {
             const fouten = valideerInvoerV4(invoer, config);
             if (fouten.length)
@@ -2417,7 +2432,11 @@ h2 + .reeks { margin-top: 1rem; }
             const dob = invoer.deelnemer.geboortedatum;
             const x0 = leeftijdLegacyV353(dob, peildatum);
             const partner = invoer.partner ?? null;
-            const x_partner = partner && partner.geboortedatum
+            const pdobWaardering = partner
+                ? waarderingsPartnerDatumV4(dob, invoer.deelnemer.geslacht, partner.geboortedatum ?? null, config)
+                : null;
+            const x_partner = pdobWaardering ? leeftijdLegacyV353(pdobWaardering, peildatum) : null;
+            const x_partner_werkelijk = partner && partner.geboortedatum
                 ? leeftijdLegacyV353(partner.geboortedatum, peildatum) : null;
             const rente = renteVoorLeeftijdV4(x0, config);
             if (rente === null)
@@ -2432,7 +2451,7 @@ h2 + .reeks { margin-top: 1rem; }
             const profielNp = partner && partnerTreden
                 ? valideerProfiel(partnerTreden.map((t, k) => k === partnerTreden.length - 1
                     ? { bedrag: t.brutoJaar }
-                    : { tot: grensLeeftijdV4(partner.geboortedatum, t.tot),
+                    : { tot: grensLeeftijdV4(pdobWaardering, t.tot),
                         bedrag: t.brutoJaar }))
                 : undefined;
             const treden = invoer.treden ?? null;
@@ -2451,7 +2470,7 @@ h2 + .reeks { margin-top: 1rem; }
                 heeftPartner: !!partner,
                 dob_partner: partner ? partner.geboortedatum : null,
                 g_y: partner ? partner.geslacht : 'V',
-                x_partner, y0,
+                x_partner, x_partner_werkelijk, y0,
                 hooglaagActief: !!hl,
                 pen_laag: hl ? hl.laagBrutoJaar : null,
                 dob_knip: knipdatum, x_knip,
@@ -2462,6 +2481,11 @@ h2 + .reeks { margin-top: 1rem; }
                             bedrag: t.brutoJaar }))
                     : valideerProfiel(profielUitHoogLaag(brutoJaar, hl ? hl.laagBrutoJaar : null, x_knip, !!hl && x_knip !== null && x_knip > x0)),
                 ...(profielNp ? { profielNp } : {}),
+                ...(profielNp && partner && partnerTreden && pdobWaardering !== partner.geboortedatum
+                    ? { profielNp_weergave: partnerTreden.map((t, k) => k === partnerTreden.length - 1
+                            ? { bedrag: t.brutoJaar }
+                            : { tot: grensLeeftijdV4(partner.geboortedatum, t.tot),
+                                bedrag: t.brutoJaar }) } : {}),
                 heeftAowc: !!invoer.aowCompensatie,
                 pen_aowc: invoer.aowCompensatie ? invoer.aowCompensatie.brutoJaar : 0,
                 ...(invoer.aowCompensatie && partner && positief(invoer.aowCompensatie.partnerBrutoJaar)
@@ -2476,7 +2500,7 @@ h2 + .reeks { margin-top: 1rem; }
                     typeof partner.aowDeelIngangsdatum === 'string'
                     ? { x_aowdeel_ingang: partner.aowDeelIngangsdatum <= peildatum
                             ? x_partner
-                            : Math.max(x_partner, grensLeeftijdV4(partner.geboortedatum, partner.aowDeelIngangsdatum)),
+                            : Math.max(x_partner, grensLeeftijdV4(pdobWaardering, partner.aowDeelIngangsdatum)),
                         aowdeel_ingangsdatum: partner.aowDeelIngangsdatum } : {}),
                 netto_invulwaarde: invoer.route === 'netto' ? invoer.pensioen.nettoMaand : null,
             };
@@ -2525,7 +2549,7 @@ h2 + .reeks { margin-top: 1rem; }
                 },
             };
         }
-        Object.assign(__REG__, { MAX_TREDEN_V4, valideerInvoerV4, brutoJaarUitInvoer, bereidVoorV4 });
+        Object.assign(__REG__, { MAX_TREDEN_V4, valideerInvoerV4, brutoJaarUitInvoer, waarderingsPartnerDatumV4, bereidVoorV4 });
     })();
     (function () {
         const AOWC_INGANGSLEEFTIJD_V4 = __REG__.AOWC_INGANGSLEEFTIJD_V4;
@@ -2707,6 +2731,27 @@ h2 + .reeks { margin-top: 1rem; }
         const berekenIndexatieMethodeV353 = __REG__.berekenIndexatieMethodeV353;
         const berekenAowCompensatieV353 = __REG__.berekenAowCompensatieV353;
         const aowcIndexatieFunctieV353 = __REG__.aowcIndexatieFunctieV353;
+        const aowcIngangsleeftijdV353 = __REG__.aowcIngangsleeftijdV353;
+        function uitkeringVanafUitstelV4(i, p) {
+            const maanden = i.uitstelMaanden ?? 0;
+            if (!(maanden > 0))
+                return null;
+            const d = i.deelnemer, m = i.m1;
+            const opts = { m: m.m, pi: m.pi, f: m.ervaringsSterfte, omega: m.omega, data: p.sterfteData() };
+            const duur = maanden / 12, marge = 1 / (2 * m.m);
+            const venster = (x) => p.tijdelijkeAnnuiteit(x, x + duur + marge, m.r, m.t0, d.g, opts);
+            const xF = Math.floor(d.x0), fr = d.x0 - xF;
+            const hAnn = (1 - fr) * venster(xF) + (fr > 0 ? fr * venster(xF + 1) : 0);
+            const ann = p.annuiteit(d.x0, m.r, m.t0, d.g, opts);
+            const vlak = { ...d, pen: 1, hooglaagActief: false, pen_laag: null, x_knip: null, dob_knip: null,
+                heeftPartner: false, x_partner: null, y0: null, dob_partner: null, profielNp: undefined,
+                profiel: [{ bedrag: 1 }] };
+            const K = p.m1(vlak, m).KV_OP;
+            if (!finite(hAnn, ann, K) || !(ann > 0) || !(K > 0))
+                return null;
+            return { h: hAnn * K / ann, K, eindeLeeftijd: d.x0 + duur };
+        }
+        const naUitstel = (verhouding, K, h) => K - h > 1e-9 * K ? 1 + (verhouding - 1) * K / (K - h) : verhouding;
         const finite = (...xs) => xs.every(Number.isFinite);
         const round2 = (x) => Math.round(x * 100) / 100;
         const values = (a, b) => ({
@@ -2898,7 +2943,33 @@ h2 + .reeks { margin-top: 1rem; }
                     : null;
                 if (npPerPeriode && !finite(...npPerPeriode))
                     return { ok: false, code: 'INVALID_CALCULATION' };
-                const ratioEerste = lagen ? lagen.perPeriode[0] : ratioOP;
+                const uitstel = uitkeringVanafUitstelV4(i, p);
+                let uitkeringOP = ratioOP;
+                let uitkeringPer = null;
+                let lagenUit = lagen ? lagen.lagen : null;
+                if (uitstel) {
+                    if (lagen) {
+                        const prof = i.deelnemer.profiel;
+                        const n = prof.length;
+                        lagenUit = lagen.lagen.map(l => {
+                            if (l.vanPeriode !== 0 || !(l.bedrag > 0) || !(l.kapitaalwaarde > 0))
+                                return { ...l, uitkering: l.verhouding };
+                            const einde = l.totPeriode >= n ? Infinity : prof[l.totPeriode - 1].tot;
+                            if (einde <= uitstel.eindeLeeftijd + 1e-9)
+                                return { ...l, uitkering: l.verhouding };
+                            return { ...l, uitkering: naUitstel(l.verhouding, l.kapitaalwaarde / l.bedrag, uitstel.h) };
+                        });
+                        uitkeringPer = prof.map((t, k) => t.bedrag > 0
+                            ? lagenUit.reduce((a, l) => a + (l.vanPeriode <= k && k < l.totPeriode ? l.bedrag * l.uitkering : 0), 0) / t.bedrag : 1);
+                        if (!finite(...uitkeringPer))
+                            return { ok: false, code: 'INVALID_CALCULATION' };
+                        uitkeringOP = uitkeringPer[0];
+                    }
+                    else {
+                        uitkeringOP = naUitstel(ratioOP, uitstel.K, uitstel.h);
+                    }
+                }
+                const ratioEerste = uitkeringPer ? uitkeringPer[0] : lagen ? lagen.perPeriode[0] : uitkeringOP;
                 const orig = i.deelnemer.pen;
                 const now = i.route === 'netto'
                     ? { maand: i.pensioenNettoMaand, jaar: i.pensioenNettoMaand * 12 }
@@ -2910,6 +2981,7 @@ h2 + .reeks { margin-top: 1rem; }
                     : { maand: round2(afterYear / 12), jaar: afterYear };
                 const ouderdomspensioen = values(now, after);
                 let aow = null;
+                let uitkeringAow;
                 let aowBedragen = null;
                 let aowPartnerBedragen = null;
                 if (i.aowCompensatieJaar !== null) {
@@ -2929,7 +3001,9 @@ h2 + .reeks { margin-top: 1rem; }
                         extraIndexatieAowc: i.extraIndexatieAow }, deps);
                     if (!aow || !finite(aow.up))
                         return { ok: false, code: 'INVALID_CALCULATION' };
-                    const n = Math.round(aow.pen), na = Math.round(aow.pen * (1 + aow.up));
+                    const loopt = aowcIngangsleeftijdV353(d) <= i.deelnemer.x0 + 1e-9;
+                    uitkeringAow = uitstel && loopt ? naUitstel(1 + aow.up, uitstel.K, uitstel.h) : 1 + aow.up;
+                    const n = Math.round(aow.pen), na = Math.round(aow.pen * uitkeringAow);
                     aowBedragen = values({ jaar: n, maand: round2(n / 12) }, { jaar: na, maand: round2(na / 12) });
                     if (aow.penPartner !== undefined) {
                         const np = Math.round(aow.penPartner), npNa = Math.round(aow.penPartner * (1 + aow.up));
@@ -2943,7 +3017,9 @@ h2 + .reeks { margin-top: 1rem; }
                         source: 'typed-m1-m2-v3570', model: i.methode, eenheid: i.route === 'netto' ? 'netto' : 'bruto',
                         dekkingsgraad: i.scenario.dekkingsgraad, kapitaalwaarde: capital,
                         pensioenkapitaalNaInvaren: ppk, verhouding: ratio, verhoudingOP: ratioOP, verhoudingNP: ratioNP,
-                        ...(lagen ? { verhoudingOPPerPeriode: lagen.perPeriode, lagenOP: lagen.lagen } : {}),
+                        ...(lagen ? { verhoudingOPPerPeriode: lagen.perPeriode, lagenOP: lagenUit } : {}),
+                        uitkeringOP, ...(uitkeringPer ? { uitkeringOPPerPeriode: uitkeringPer } : {}),
+                        ...(uitkeringAow !== undefined ? { uitkeringAow } : {}),
                         ...(lagenNp && npPerPeriode ? { verhoudingNPPerPeriode: npPerPeriode, lagenNP: lagenNp.lagen } : {}), aowDeelPartner, ouderdomspensioen,
                         aowCompensatie: aowBedragen, ...(aowPartnerBedragen ? { aowCompensatiePartner: aowPartnerBedragen } : {}), totaal: total, m1, m2: baseM2, m2Scenario: projected, indexatieUitkomst, aowUitkomst: aow } };
             }
@@ -2989,6 +3065,13 @@ h2 + .reeks { margin-top: 1rem; }
                 }
                 return fb === fa ? (a + b) / 2 : a - fa * (b - a) / (fb - fa);
             };
+            const uitstel = uitkeringVanafUitstelV4(i, p);
+            if (uitstel) {
+                const terug = (x) => x === null || x === undefined || !Number.isFinite(x) ? x : x * (uitstel.K - uitstel.h) / uitstel.K;
+                const aowLoopt = aowcIngangsleeftijdV353(i.deelnemer) <= i.deelnemer.x0 + 1e-9;
+                verhoging = { ...verhoging, pensioen: terug(verhoging.pensioen),
+                    ...(aowLoopt ? { aowCompensatie: terug(verhoging.aowCompensatie) } : {}) };
+            }
             const cache = new Map();
             const kv = (pi) => {
                 let r = cache.get(pi);
@@ -3050,7 +3133,7 @@ h2 + .reeks { margin-top: 1rem; }
             }
             return { pensioen, partnerpensioen, aowCompensatie };
         }
-        Object.assign(__REG__, { verdeelOverLagenV4, verdeelPartnerOverLagenV4, berekenResultaatProjectieV4, indexatieVoorVerhogingV4 });
+        Object.assign(__REG__, { uitkeringVanafUitstelV4, verdeelOverLagenV4, verdeelPartnerOverLagenV4, berekenResultaatProjectieV4, indexatieVoorVerhogingV4 });
     })();
     (function () {
         const berekenResultaatProjectieMatrixV4 = __REG__.berekenResultaatProjectieV4;
@@ -3068,8 +3151,10 @@ h2 + .reeks { margin-top: 1rem; }
                 d.x_knip === null || !isValid(d.x_knip) || !(d.x_knip > d.x0))
                 return null;
             const profiel = d.profiel ?? profielUitHoogLaag(d.pen, d.pen_laag, d.x_knip, true);
-            const per = (k) => basis.verhoudingOPPerPeriode && basis.verhoudingOPPerPeriode.length === profiel.length
-                ? basis.verhoudingOPPerPeriode[k] : basis.verhoudingOP;
+            const per = (k) => basis.uitkeringOPPerPeriode && basis.uitkeringOPPerPeriode.length === profiel.length
+                ? basis.uitkeringOPPerPeriode[k]
+                : basis.verhoudingOPPerPeriode && basis.verhoudingOPPerPeriode.length === profiel.length
+                    ? basis.verhoudingOPPerPeriode[k] : (basis.uitkeringOP ?? basis.verhoudingOP);
             return { sourceRevision: i.sourceRevision, modelFingerprint: i.modelFingerprint,
                 knipLeeftijd: d.x_knip, totKnipBrutoJaar: Math.round(d.pen * per(0)),
                 vanafKnipBrutoJaar: Math.round(d.pen_laag * per(profiel.length - 1)),
@@ -3116,7 +3201,8 @@ h2 + .reeks { margin-top: 1rem; }
                             verwachteIndexatie: rate }, ports);
                         if (!sub.ok)
                             return { ok: false, code: 'INVALID_CALCULATION' };
-                        vals.push(Math.round(d.pen * (sub.result.verhoudingOPPerPeriode?.[0] ?? sub.result.verhoudingOP)));
+                        vals.push(Math.round(d.pen * (sub.result.uitkeringOPPerPeriode?.[0] ?? sub.result.verhoudingOPPerPeriode?.[0] ??
+                            sub.result.uitkeringOP ?? sub.result.verhoudingOP)));
                     }
                     cols.push({ dekkingsgraad: dg, gekozen, beschikbaar: true, naJaar: vals });
                 }
@@ -3124,7 +3210,8 @@ h2 + .reeks { margin-top: 1rem; }
                     const sub = berekenResultaatProjectieMatrixV4({ ...i, scenario: { ...i.scenario, dekkingsgraad: dg, bijstort } }, ports);
                     if (!sub.ok)
                         return { ok: false, code: 'INVALID_CALCULATION' };
-                    const opRatio = sub.result.verhoudingOPPerPeriode?.[0] ?? sub.result.verhoudingOP;
+                    const opRatio = sub.result.uitkeringOPPerPeriode?.[0] ?? sub.result.verhoudingOPPerPeriode?.[0] ??
+                        sub.result.uitkeringOP ?? sub.result.verhoudingOP;
                     const vals = rows.map((_, j) => Math.round(d.pen * opRatio * scales[j]));
                     cols.push({ dekkingsgraad: dg, gekozen, beschikbaar: true, naJaar: vals });
                 }
@@ -3489,7 +3576,8 @@ h2 + .reeks { margin-top: 1rem; }
             const pensionRows = [];
             const aowRows = [];
             const ratio = finite(h.verhouding) ? h.verhouding : pp / kv;
-            const ratioOP = finite(h.verhoudingOP) ? h.verhoudingOP : ratio;
+            const ratioOPKapitaal = finite(h.verhoudingOP) ? h.verhoudingOP : ratio;
+            const ratioOP = finite(h.uitkeringOP) ? h.uitkeringOP : ratioOPKapitaal;
             const ratioNP = finite(h.verhoudingNP) ? h.verhoudingNP : ratio;
             function rijIn(rows, label, now, after, hint, total = false, num) {
                 rows.push({ label, values: [eur(now), eur(after), signedPct(now > 0 ? after / now - 1 : 0)], hint, total, ...(num ? { num } : {}) });
@@ -3497,8 +3585,10 @@ h2 + .reeks { margin-top: 1rem; }
             function annual(label, now, after, hint, total = false, num) {
                 rijIn(pensionRows, label, now, after, hint, total, num);
             }
-            const perOP = (index, aantal) => h.verhoudingOPPerPeriode && h.verhoudingOPPerPeriode.length === aantal && finite(h.verhoudingOPPerPeriode[index])
-                ? h.verhoudingOPPerPeriode[index] : ratioOP;
+            const perOP = (index, aantal) => h.uitkeringOPPerPeriode && h.uitkeringOPPerPeriode.length === aantal && finite(h.uitkeringOPPerPeriode[index])
+                ? h.uitkeringOPPerPeriode[index] :
+                h.verhoudingOPPerPeriode && h.verhoudingOPPerPeriode.length === aantal && finite(h.verhoudingOPPerPeriode[index])
+                    ? h.verhoudingOPPerPeriode[index] : ratioOP;
             const opNum = (index, bedrag, knipdatum = false, aantal = 1) => ({ soort: 'pensioen', index, nu: bedrag, na: bedrag * perOP(index, aantal), ...(knipdatum ? { knipdatum: true } : {}) });
             const perNP = (index, aantal) => h.verhoudingNPPerPeriode && h.verhoudingNPPerPeriode.length === aantal && finite(h.verhoudingNPPerPeriode[index])
                 ? h.verhoudingNPPerPeriode[index] : ratioNP;
@@ -3541,8 +3631,9 @@ h2 + .reeks { margin-top: 1rem; }
             }
             else if (isPartner && c.brutoPartnerJaar !== null)
                 annual('Partnerpensioen', Math.round(c.brutoPartnerJaar), Math.round(c.brutoPartnerJaar * ratioNP), 'na uw overlijden, voor uw partner', false, npNum(0, c.brutoPartnerJaar));
+            const aowUit = finite(h.uitkeringAow) ? h.uitkeringAow : (aow ? 1 + aow.up : 1);
             if (aowUsed) {
-                rijIn(aowRows, 'AOW-compensatiepensioen', Math.round(aow.pen), Math.round(aow.pen * (1 + aow.up)), undefined, false, { soort: 'aowCompensatie', index: 0, nu: aow.pen, na: aow.pen * (1 + aow.up) });
+                rijIn(aowRows, 'AOW-compensatiepensioen', Math.round(aow.pen), Math.round(aow.pen * aowUit), undefined, false, { soort: 'aowCompensatie', index: 0, nu: aow.pen, na: aow.pen * aowUit });
                 if (aow.penPartner !== undefined) {
                     rijIn(aowRows, 'Partnerpensioen AOW-compensatie', Math.round(aow.penPartner), Math.round(aow.penPartner * (1 + aow.up)), undefined, false, { soort: 'aowCompensatiePartner', index: 0, nu: aow.penPartner, na: aow.penPartner * (1 + aow.up) });
                 }
@@ -3744,6 +3835,7 @@ h2 + .reeks { margin-top: 1rem; }
                 `vpv=${m.vpvTotal}`, `aftrek=${m.vpvAftrekPct}`, `buffer=${m.buffer}`,
                 `spreiding=${m.spreidingN}`, `ijk=${config.model.ijkfactorOverschot}`, `iv=${config.indexatiemethode.verwacht}`,
                 `eA=${config.indexatiemethode.extraAowc}`, `tafel=${config.model.sterftekansTabelId}`,
+                `pv=${config.model.partnerLeeftijdsverschil ?? '-'}`, `uit=${config.model.uitkeringUitstelMaanden ?? 0}`,
             ].join('|');
         }
         function rapportContext(voorbereid, config, bijstort) {
@@ -3755,7 +3847,7 @@ h2 + .reeks { margin-top: 1rem; }
                 brutoPartnerJaar: d.heeftPartner ? d.y0 : null,
                 hoogLaag: d.hooglaagActief, brutoLaagJaar: d.pen_laag, knipdatum: d.dob_knip,
                 profiel: d.profiel,
-                ...(d.heeftPartner && d.profielNp ? { profielPartner: d.profielNp } : {}),
+                ...(d.heeftPartner && d.profielNp ? { profielPartner: d.profielNp_weergave ?? d.profielNp } : {}),
                 aowCompensatieJaar: d.heeftAowc ? d.pen_aowc : null,
                 ...(d.heeftAowc && d.aowc_ingangsdatum ? { aowIngangsdatum: d.aowc_ingangsdatum } : {}),
                 ...(d.heeftAowc && d.heeftPartner && (d.y0_aowc ?? 0) > 0 ? { aowCompensatiePartnerJaar: d.y0_aowc } : {}),
@@ -3789,6 +3881,7 @@ h2 + .reeks { margin-top: 1rem; }
                 scenario: { dekkingsgraad, bijstort, reedsVerwerkteBijstort: voorbereid.cascade.reedsOntvangenBijdrage },
                 methode, verwachteIndexatie: config.indexatiemethode.verwacht,
                 extraIndexatieAow: config.indexatiemethode.extraAowc,
+                uitstelMaanden: config.model.uitkeringUitstelMaanden ?? 0,
             };
         }
         function maakRekenkernV4(motoren) {
@@ -3857,6 +3950,8 @@ h2 + .reeks { margin-top: 1rem; }
                             verhoudingNP: hoofd.verhoudingNP,
                             ...(hoofd.verhoudingOPPerPeriode ? { verhoudingOPPerPeriode: hoofd.verhoudingOPPerPeriode } : {}),
                             ...(hoofd.verhoudingNPPerPeriode ? { verhoudingNPPerPeriode: hoofd.verhoudingNPPerPeriode } : {}),
+                            ...(hoofd.uitkeringOP !== undefined ? { uitkeringOP: hoofd.uitkeringOP } : {}),
+                            ...(hoofd.uitkeringOPPerPeriode ? { uitkeringOPPerPeriode: hoofd.uitkeringOPPerPeriode } : {}),
                             ouderdomspensioen: vergelijking(hoofd.ouderdomspensioen),
                             aowCompensatie: hoofd.aowCompensatie ? vergelijking(hoofd.aowCompensatie) : null,
                             ...(hoofd.aowCompensatiePartner
@@ -3957,11 +4052,13 @@ h2 + .reeks { margin-top: 1rem; }
                     return uit;
                 };
                 const pD = reeks(d.x0, d.g);
-                const metPartner = d.heeftPartner && typeof d.x_partner === 'number';
-                const pP = metPartner ? reeks(d.x_partner, d.g_y) : null;
+                const xP = typeof v.deelnemer.x_partner_werkelijk === 'number'
+                    ? v.deelnemer.x_partner_werkelijk : d.x_partner;
+                const metPartner = d.heeftPartner && typeof xP === 'number';
+                const pP = metPartner ? reeks(xP, d.g_y) : null;
                 return {
                     leeftijd: d.x0 + 0.5,
-                    leeftijdPartner: metPartner ? d.x_partner + 0.5 : null,
+                    leeftijdPartner: metPartner ? xP + 0.5 : null,
                     pensioen: pD,
                     partnerpensioen: pP ? pP.map((p, k) => p * (1 - pD[k])) : null,
                 };
@@ -4478,7 +4575,7 @@ h2 + .reeks { margin-top: 1rem; }
         }
         Object.assign(__REG__, { invoerUitBesturingV4 });
     })();
-    var { maakRekenkernV4, FONDSCONFIGURATIE_SSPF, maakFondsConfiguratieV4, ervaringsSterfteSSPFV4, bijstortVoorDekkingsgraadV4, dekkingsgraadSleutelV4, dekkingsgraadScenariosV4, renteVoorLeeftijdV4, computeM1, computeM2, annuityFractional, annuityTemporaryFractional, wisLijfrenteCachesV353, brutoJaarNaarNettoMaandV353, nettoNaarBrutoJaarV353, rapportWeergaveV4, maakInputControllerV4, invoerUitBesturingV4, parseIsoDate, validateForCalculation, lastInputStep, voegTredenSamenV4, AOWC_INGANGSLEEFTIJD_V4, leeftijdLegacyV353, projectieRentebandV353, berekenIndexatieMethodeV353, jointLifeAnnuityTemporaryFractional, aandeelVerwachteIndexatie } = __REG__;
+    var { maakRekenkernV4, FONDSCONFIGURATIE_SSPF, maakFondsConfiguratieV4, ervaringsSterfteSSPFV4, bijstortVoorDekkingsgraadV4, dekkingsgraadSleutelV4, dekkingsgraadScenariosV4, renteVoorLeeftijdV4, computeM1, computeM2, annuityFractional, annuityTemporaryFractional, wisLijfrenteCachesV353, brutoJaarNaarNettoMaandV353, nettoNaarBrutoJaarV353, rapportWeergaveV4, maakInputControllerV4, invoerUitBesturingV4, parseIsoDate, validateForCalculation, lastInputStep, voegTredenSamenV4, waarderingsPartnerDatumV4, AOWC_INGANGSLEEFTIJD_V4, leeftijdLegacyV353, projectieRentebandV353, berekenIndexatieMethodeV353, jointLifeAnnuityTemporaryFractional, aandeelVerwachteIndexatie } = __REG__;
     var CONFIG = maakFondsConfiguratieV4(FONDSCONFIGURATIE_SSPF, {
         ag2024: __AG2024__,
         rentecurve: __DNB_RTS__,
@@ -4543,6 +4640,7 @@ h2 + .reeks { margin-top: 1rem; }
     api["validateForCalculation"] = validateForCalculation;
     api["lastInputStep"] = lastInputStep;
     api["voegTredenSamenV4"] = voegTredenSamenV4;
+    api["waarderingsPartnerDatumV4"] = waarderingsPartnerDatumV4;
     api["AOWC_INGANGSLEEFTIJD_V4"] = AOWC_INGANGSLEEFTIJD_V4;
     api["leeftijdLegacyV353"] = leeftijdLegacyV353;
     api["projectieRentebandV353"] = projectieRentebandV353;
@@ -4967,7 +5065,7 @@ var InvaarRente = (function () {
         return;
     }
     var METHODE = 'standaard';
-    var VERSIE = '1.5.0';
+    var VERSIE = '1.6.0';
     var IS_INDEXATIEMETHODE = METHODE === 'sspf';
     var DG_MAX = Math.max.apply(null, K.CONFIG.dekkingsgraden);
     var DG_MAX_TEKST = (DG_MAX * 100).toLocaleString('nl-NL', { maximumFractionDigits: 1 }) + '%';
@@ -6220,7 +6318,9 @@ var InvaarRente = (function () {
         var np = i.partnerTreden && i.partnerTreden.length ? i.partnerTreden[0].brutoJaar : i.partnerGrossAnnual;
         var partner = null;
         if (i.hasPartner && i.partnerBirthDate && op > 0 && np > 0) {
-            partner = { g: s.partnerGeslacht, x: Z.leeftijd(i.partnerBirthDate), deel: np / op };
+            var pdob = typeof K.waarderingsPartnerDatumV4 === 'function'
+                ? K.waarderingsPartnerDatumV4(i.birthDate, s.geslacht, i.partnerBirthDate, K.CONFIG) : i.partnerBirthDate;
+            partner = { g: s.partnerGeslacht, x: Z.leeftijd(pdob), deel: np / op };
         }
         return { g: s.geslacht, x: Z.leeftijd(i.birthDate), partner: partner, rts: v.rts };
     }
@@ -6689,12 +6789,11 @@ var InvaarRente = (function () {
                 || ('Onbekende melding: ' + m.code)) + '</p>';
         }).join('');
         meldingen += '<p class="noot" id="noot-juli">Uw pensioen blijft tot 1 juli 2027 gelijk en wordt ' +
-            'daarna aangepast. De brief houdt daar rekening mee, deze calculator rekent vanaf 1 januari ' +
-            '2027. Het pensioen in de brief kan daardoor iets hoger uitkomen, ongeveer een half procent. ' +
-            'Het startkapitaal verandert er niet door.</p>';
+            'daarna aangepast. Net als de brief noemt deze calculator het pensioen vanaf 1 juli 2027: het ' +
+            'startkapitaal betaalt eerst zes maanden het oude bedrag. Het startkapitaal geldt op 1 januari ' +
+            '2027.</p>';
         if (obpActief()) {
-            meldingen += '<p class="noot" id="noot-obp">Voor een overbruggingspensioen dat kort loopt, weegt ' +
-                'het halve jaar zonder aanpassing zwaarder dan voor uw pensioen. Hoe ' + esc(K.CONFIG.shortLabel) +
+            meldingen += '<p class="noot" id="noot-obp">Hoe ' + esc(K.CONFIG.shortLabel) +
                 ' het overbruggingspensioen in de brief verwerkt, is in deze calculator nog niet aan een brief ' +
                 'getoetst.</p>';
         }
@@ -6808,8 +6907,8 @@ var InvaarRente = (function () {
             'met de indexatie die u verwachtte. Dit getal is ook beter te vergelijken dan het ' +
             'verhogingspercentage, dat sterk afhangt van leeftijd en van wanneer een uitkering ingaat. Het ' +
             'verschilt wel iets met de leeftijd: bij een dekkingsgraad van 139,8% berekent deze calculator ' +
-            'ongeveer 2,6% voor iemand van 80 en 2,1% voor iemand van 55, voor het partnerpensioen 2,6% en ' +
-            '1,6%. Hoe jonger, hoe lager. In de huidige regeling was indexatie niet zeker. De brief noemt ' +
+            'ongeveer 2,4% voor iemand van 80 en 2,2% voor iemand van 55, voor het partnerpensioen 2,3% en ' +
+            '2,0%. Hoe jonger, hoe lager. In de huidige regeling was indexatie niet zeker. De brief noemt ' +
             'alleen bedragen. De calculator rekent daaruit de verhoging en de indexatie in de kolom Brief ' +
             'uit.' +
             (meerdereBedragenOp(regels)
@@ -7948,7 +8047,7 @@ var InvaarRente = (function () {
             return null;
         var reeks = obpTreden();
         var samen = samengevoegdProfiel('op'), zonder = samengevoegdProfiel('op', true);
-        var per = sc.verhoudingOPPerPeriode;
+        var per = sc.uitkeringOPPerPeriode || sc.verhoudingOPPerPeriode;
         var tr = sc.tussenresultaten || {};
         var lagen = tr.lagenOP, kvPer = (tr.m1 || {}).KV_OP_perPeriode;
         if (!reeks || !samen || !zonder || !per || !lagen || per.length !== samen.length)
@@ -7966,7 +8065,7 @@ var InvaarRente = (function () {
         });
         if (!laag)
             return null;
-        var ratio = laag.verhouding;
+        var ratio = typeof laag.uitkering === 'number' ? laag.uitkering : laag.verhouding;
         var kvDeel = function (m, deel) {
             return kvPer && isFinite(kvPer[m]) && samen[m].brutoJaar > 0 ? kvPer[m] * deel / samen[m].brutoJaar : 0;
         };
