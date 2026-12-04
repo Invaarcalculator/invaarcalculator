@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  InvaarVergelijker v1.7.0 (standaardmethode), onderdeel van Invaarcalculator®
+  InvaarVergelijker v1.8.0 (standaardmethode), onderdeel van Invaarcalculator®
   Build: 2026-12-03
 
   Onafhankelijk rekenhulpmiddel voor SSPF-deelnemers.
@@ -21,7 +21,7 @@
 <html lang="nl">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Wlo4Vb1VUWiwG9p9Qrj4KFM3iewG863bgdDQxOuKkXA=' 'sha256-iY6WwlLg4Seo+TUBXKdR2gV10uTUH1yDJ6ba+hcZ5Y0=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-vP+/sRmeZXS7Oh/90/P8j89f24/u3VhFzg4I3dzQpP8=' 'sha256-voVV8w58fEj2Cvdfp5FeAliWUKimProF29sx4jFg0wI=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>InvaarVergelijker</title>
 <meta name="description" content="Vergelijk zelf de persoonlijke berekening van uw pensioen na het invaren en leg uw eigen uitkomst naast wat uw pensioenfonds u schreef. Rekent volledig in uw eigen browser.">
@@ -640,11 +640,11 @@ h2 + .reeks { margin-top: 1rem; }
 <footer class="voet">
   <div class="voet-binnen">
         <p class="voet-meta">
-      <a href="https://innovation-nestor.godaddysites.com" target="_blank" rel="noopener noreferrer">Innovation Nestor<span class="uit" aria-hidden="true">&#8599;</span><span class="sr-only"> (opent in een nieuw tabblad)</span></a>
+      <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0<span class="uit" aria-hidden="true">&#8599;</span><span class="sr-only"> (opent in een nieuw tabblad)</span></a>
       &middot; <a href="mailto:hans@invaarcalculator.nl">Contact<span class="sr-only"> (opent uw e-mailprogramma)</span></a>
       &middot; <a href="#" id="voet-disclaimer">Disclaimer</a>
       &middot; <a href="#" id="voet-privacy">Privacy</a>
-      &middot; <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0<span class="uit" aria-hidden="true">&#8599;</span><span class="sr-only"> (opent in een nieuw tabblad)</span></a>
+      &middot; <span id="voet-release">Release 1.8.0</span>
     </p>
   </div>
 </footer>
@@ -4696,6 +4696,22 @@ var InvaarRente = (function () {
         var C = K.CONFIG;
         var P = K.MODELCONTEXT.m1;
         var AG = C.data.ag2024;
+        var MODEL = C.model || {};
+        var VERSCHIL = typeof MODEL.partnerLeeftijdsverschil === 'number' && isFinite(MODEL.partnerLeeftijdsverschil)
+            ? MODEL.partnerLeeftijdsverschil : null;
+        var UITSTEL = MODEL.uitkeringUitstelMaanden > 0 ? MODEL.uitkeringUitstelMaanden : 0;
+        var ZONDER_OPSLAG = MODEL.uitkeringZonderKostenopslag === true;
+        function partnerX(geval) {
+            var p = geval.partner;
+            if (!p)
+                return null;
+            if (VERSCHIL === null || p.inWaardering === true)
+                return p.x;
+            return geval.x + (geval.g === 'V' ? VERSCHIL : -VERSCHIL);
+        }
+        function factor() {
+            return ZONDER_OPSLAG ? 1 + kostenopslag() : 1;
+        }
         var PER = 1e6;
         var N_MIN = -50000;
         var N_MAX = 300000;
@@ -4713,7 +4729,7 @@ var InvaarRente = (function () {
             return {
                 x0: geval.x, pen: 1, g: geval.g,
                 heeftPartner: !!p, y0: p ? p.deel : null,
-                x_partner: p ? p.x : null, g_y: p ? p.g : (geval.g === 'M' ? 'V' : 'M'),
+                x_partner: p ? partnerX(geval) : null, g_y: p ? p.g : (geval.g === 'M' ? 'V' : 'M'),
                 hooglaagActief: false, pen_laag: null, x_knip: null,
             };
         }
@@ -4724,13 +4740,32 @@ var InvaarRente = (function () {
         function kapitaalPerEuro(geval, rente) {
             return m1(geval, rente).KV;
         }
-        function uitkering(geval, kapitaal, rente) {
-            return kapitaal / kapitaalPerEuro(geval, rente);
+        function uitstelVlak(geval, rente) {
+            if (!UITSTEL)
+                return 0;
+            K.wisLijfrenteCachesV353();
+            var q = Object.assign({}, P, { r: rente });
+            var opts = { m: q.m, pi: q.pi, f: q.ervaringsSterfte, omega: q.omega, data: AG };
+            var duur = UITSTEL / 12, marge = 1 / (2 * q.m);
+            var venster = function (x) { return K.annuityTemporaryFractional(x, x + duur + marge, q.r, q.t0, geval.g, opts); };
+            var xF = Math.floor(geval.x), fr = geval.x - xF;
+            var hAnn = (1 - fr) * venster(xF) + (fr > 0 ? fr * venster(xF + 1) : 0);
+            var ann = K.annuityFractional(geval.x, q.r, q.t0, geval.g, opts);
+            var kOp = K.computeM1(deelnemer({ g: geval.g, x: geval.x, partner: null }), q, undefined, AG).KV_OP;
+            return hAnn * kOp / ann;
+        }
+        function kapitaalBij(geval, pensioenNa, rente, pensioenVoor) {
+            var h = uitstelVlak(geval, rente);
+            return (h > 0 ? pensioenVoor * h : 0) + pensioenNa / factor() * (kapitaalPerEuro(geval, rente) - h);
+        }
+        function uitkering(geval, kapitaal, rente, pensioenVoor) {
+            var h = uitstelVlak(geval, rente);
+            return factor() * (kapitaal - (h > 0 ? pensioenVoor * h : 0)) / (kapitaalPerEuro(geval, rente) - h);
         }
         var memoSleutel = null, memo = {};
         function sleutel(geval) {
             var p = geval.partner;
-            return [geval.g, geval.x, p ? p.g : '', p ? p.x : '', p ? p.deel : ''].join('|');
+            return [geval.g, geval.x, p ? p.g : '', p ? partnerX(geval) : '', p ? p.deel : ''].join('|');
         }
         function lnKv(geval, n) {
             var s = sleutel(geval);
@@ -4742,8 +4777,16 @@ var InvaarRente = (function () {
                 memo[n] = Math.log(kapitaalPerEuro(geval, n / PER));
             return memo[n];
         }
-        function projectierente(geval, kapitaal, uitkeringJaar1) {
-            return zoek(function (n) { return lnKv(geval, n); }, Math.log(kapitaal / uitkeringJaar1));
+        function projectierente(geval, kapitaal, uitkeringJaar1, pensioenVoor) {
+            if (!UITSTEL && !ZONDER_OPSLAG) {
+                return zoek(function (n) { return lnKv(geval, n); }, Math.log(kapitaal / uitkeringJaar1));
+            }
+            var memoK = {};
+            return zoek(function (n) {
+                if (memoK[n] === undefined)
+                    memoK[n] = Math.log(kapitaalBij(geval, uitkeringJaar1, n / PER, pensioenVoor));
+                return memoK[n];
+            }, Math.log(kapitaal));
         }
         function zoek(F, L) {
             var a = 20000, b = 45000, n, i;
@@ -4924,7 +4967,7 @@ var InvaarRente = (function () {
         var stroomSleutel = null, stroomMemo = null;
         function stroom(geval) {
             var b = betalingen(geval);
-            return { c: b.c, z: zVan(geval.rts), rho: b.rho };
+            return { c: b.c, eigen: b.eigen, z: zVan(geval.rts), rho: b.rho };
         }
         function betalingen(geval) {
             var sl = sleutel(geval);
@@ -4934,19 +4977,23 @@ var InvaarRente = (function () {
             var opts = { m: P.m, pi: 0, f: P.ervaringsSterfte, omega: P.omega, data: AG };
             var paarOpts = Object.assign({}, opts, { deelnemerReedsOverleden: false });
             var c = new Float64Array(MAX_JAREN * 12 + 12);
+            var cEigen = new Float64Array(MAX_JAREN * 12 + 12);
             var xF = Math.floor(geval.x), f = geval.x - xF;
             function enkel(x, gewicht) {
                 if (!(gewicht > 0))
                     return;
-                legEnkel(c, jaarbakken(function (j) {
+                var bakken = jaarbakken(function (j) {
                     return K.annuityTemporaryFractional(x, x + j, 0, P.t0, geval.g, opts);
-                }), gewicht);
+                });
+                legEnkel(c, bakken, gewicht);
+                legEnkel(cEigen, bakken, gewicht);
             }
             enkel(xF, 1 - f);
             enkel(xF + 1, f);
             var pr = geval.partner;
             if (pr) {
-                var pF = Math.floor(pr.x), fp = pr.x - pF;
+                var px = partnerX(geval);
+                var pF = Math.floor(px), fp = px - pF;
                 var hoek = function (xd, xp, gewicht) {
                     if (!(gewicht > 0))
                         return;
@@ -4963,7 +5010,7 @@ var InvaarRente = (function () {
             while (laatste > 0 && !(c[laatste] > 0))
                 laatste--;
             stroomSleutel = sl;
-            stroomMemo = { c: c.subarray(0, laatste + 1), rho: kostenopslag(geval) };
+            stroomMemo = { c: c.subarray(0, laatste + 1), eigen: cEigen.subarray(0, UITSTEL + 1), rho: kostenopslag(geval) };
             return stroomMemo;
         }
         function waardeOpCurve(geval, opslag, pi) {
@@ -4979,6 +5026,32 @@ var InvaarRente = (function () {
                 if (c[k] > 0)
                     som += c[k] * Math.pow(g, k / 12);
             return (1 + st.rho) * som;
+        }
+        function uitstelOpCurve(geval, opslag) {
+            if (!UITSTEL)
+                return 0;
+            var st = stroom(geval), e = st.eigen, z = st.z, som = 0;
+            for (var k = 1; k <= UITSTEL && k < e.length; k++)
+                if (e[k] > 0)
+                    som += e[k] * Math.pow(1 / (1 + z[k] + opslag), k / 12);
+            return (1 + st.rho) * som;
+        }
+        function uitstelVlakCurve(geval, rente) {
+            if (!UITSTEL)
+                return 0;
+            var st = stroom(geval), e = st.eigen, som = 0;
+            for (var k = 1; k <= UITSTEL && k < e.length; k++)
+                if (e[k] > 0)
+                    som += e[k] * Math.pow(1 / (1 + rente), k / 12);
+            return (1 + st.rho) * som;
+        }
+        function kapitaalOpCurve(geval, opslag, pensioenNa, pensioenVoor) {
+            var h = uitstelOpCurve(geval, opslag);
+            return (h > 0 ? pensioenVoor * h : 0) + pensioenNa / factor() * (waardeOpCurve(geval, opslag, 0) - h);
+        }
+        function kapitaalZonderRente(geval, pensioenNa, pensioenVoor) {
+            var h = uitstelVlakCurve(geval, 0);
+            return (h > 0 ? pensioenVoor * h : 0) + pensioenNa / factor() * (waardeVlak(geval, 0, 0) - h);
         }
         function zoekOpslag(F, doel) {
             if (!(doel > 0) || !isFinite(doel))
@@ -4997,11 +5070,17 @@ var InvaarRente = (function () {
             }
             return { s: (lo + hi) / 2 };
         }
-        function opslagProjectie(geval, kapitaal, pensioen) {
-            return zoekOpslag(function (s) { return waardeOpCurve(geval, s, 0); }, kapitaal / pensioen);
+        function opslagProjectie(geval, kapitaal, pensioen, pensioenVoor) {
+            if (!UITSTEL && !ZONDER_OPSLAG) {
+                return zoekOpslag(function (s) { return waardeOpCurve(geval, s, 0); }, kapitaal / pensioen);
+            }
+            if (UITSTEL && !(pensioenVoor > 0))
+                return { code: 'MISLUKT' };
+            return zoekOpslag(function (s) { return kapitaalOpCurve(geval, s, pensioen, pensioenVoor); }, kapitaal);
         }
-        function pensioenBijOpslag(geval, kapitaal, opslag) {
-            return kapitaal / waardeOpCurve(geval, opslag, 0);
+        function pensioenBijOpslag(geval, kapitaal, opslag, pensioenVoor) {
+            var h = uitstelOpCurve(geval, opslag);
+            return factor() * (kapitaal - (h > 0 ? pensioenVoor * h : 0)) / (waardeOpCurve(geval, opslag, 0) - h);
         }
         function naOpCurve(geval, opslag, dg) {
             var al = K.aandeelVerwachteIndexatie(dg);
@@ -5034,8 +5113,35 @@ var InvaarRente = (function () {
                 fondsvermogen: dg * (M2.fondsvermogen / M2.dekkingsgraad), bijstort: 0 });
             var u = K.computeM2(d, { KV: m.KV, KV_OP: m.KV_OP, KV_NP: m.KV_NP,
                 cw_star_op: m.cw_star_op || 0, cw_star_np: m.cw_star_np || 0 }, q, AG);
-            memoSt[n] = { KV: m.KV, ppk: u.ppkTotal, ratio: u.ppkTotal / m.KV };
+            memoSt[n] = { KV: m.KV, ppk: u.ppkTotal, ratio: u.ppkTotal / m.KV,
+                KV_OP: m.KV_OP, KV_NP: m.KV_NP,
+                ratioOP: m.KV_OP > 0 ? u.ppk_OP / m.KV_OP : 1, ratioNP: m.KV_NP > 0 ? u.ppk_NP / m.KV_NP : 1 };
             return memoSt[n];
+        }
+        function verhogingUitkering(geval, rente, dg, methode) {
+            var kOp, kNp, rOp, rNp;
+            if (methode === 'standaard') {
+                var st = standaard(geval, rente, dg);
+                kOp = st.KV_OP;
+                kNp = st.KV_NP;
+                rOp = st.ratioOP;
+                rNp = st.ratioNP;
+                rente = Math.round(rente * PER) / PER;
+            }
+            else {
+                var ix = indexatie(geval, rente, dg);
+                kOp = ix.KV_OP;
+                kNp = ix.KV_NP;
+                rOp = 1 + ix.al * ix.vo;
+                rNp = 1 + ix.al * ix.vn;
+            }
+            var hk = UITSTEL ? uitstelVlak(geval, rente) / m1({ g: geval.g, x: geval.x, partner: null }, rente).KV_OP : 0;
+            var f = factor();
+            var uOp = f * (1 + (rOp - 1) / (1 - hk));
+            if (!geval.partner || !(kNp > 0))
+                return { pensioen: uOp - 1, samen: uOp - 1 };
+            var uNp = f * rNp;
+            return { pensioen: uOp - 1, samen: (kOp * uOp + kNp * uNp) / (kOp + kNp) - 1 };
         }
         function opslagStandaard(geval, kapitaalNa, pensioenVoor, dg) {
             var r = curveGelijkeRente(geval, 0), o = null, v = 1;
@@ -5072,6 +5178,9 @@ var InvaarRente = (function () {
         }
         return {
             leeftijd: leeftijd, leeftijdMaand: leeftijdMaand, kapitaalPerEuro: kapitaalPerEuro, uitkering: uitkering,
+            kapitaalBij: kapitaalBij, uitstelVlak: uitstelVlak, partnerLeeftijd: partnerX, factor: factor,
+            verhogingUitkering: verhogingUitkering,
+            uitstelMaanden: UITSTEL,
             projectierente: projectierente, band: band, levensduur: levensduur,
             kostenopslag: kostenopslag, indexatie: indexatie, rekenrente: rekenrente, standaard: standaard,
             verwachteIndexatie: C.indexatiemethode.verwacht,
@@ -5081,6 +5190,7 @@ var InvaarRente = (function () {
                 waarde: waardeOpCurve, waardeVlak: waardeVlak, opslag: opslagProjectie, pensioenBij: pensioenBijOpslag,
                 na: naOpCurve, opslagRekenrente: opslagRekenrente, opslagStandaard: opslagStandaard, gelijkeRente: curveGelijkeRente, band: bandOpslag,
                 somBetalingen: somBetalingen, somNa: somNa, grenzen: { min: S_MIN, max: S_MAX },
+                uitstel: uitstelOpCurve, kapitaal: kapitaalOpCurve, kapitaalZonderRente: kapitaalZonderRente,
             },
         };
     }
@@ -5102,7 +5212,7 @@ var InvaarRente = (function () {
         return;
     }
     var METHODE = 'standaard';
-    var VERSIE = '1.7.0';
+    var VERSIE = '1.8.0';
     var IS_INDEXATIEMETHODE = METHODE === 'sspf';
     var DG_MAX = Math.max.apply(null, K.CONFIG.dekkingsgraden);
     var DG_MAX_TEKST = (DG_MAX * 100).toLocaleString('nl-NL', { maximumFractionDigits: 1 }) + '%';
@@ -6357,7 +6467,7 @@ var InvaarRente = (function () {
         if (i.hasPartner && i.partnerBirthDate && op > 0 && np > 0) {
             var pdob = typeof K.waarderingsPartnerDatumV4 === 'function'
                 ? K.waarderingsPartnerDatumV4(i.birthDate, s.geslacht, i.partnerBirthDate, K.CONFIG) : i.partnerBirthDate;
-            partner = { g: s.partnerGeslacht, x: Z.leeftijd(pdob), deel: np / op };
+            partner = { g: s.partnerGeslacht, x: Z.leeftijd(pdob), deel: np / op, inWaardering: true };
         }
         return { g: s.geslacht, x: Z.leeftijd(i.birthDate), partner: partner, rts: v.rts };
     }
