@@ -111,6 +111,11 @@ p:last-child { margin-bottom: 0; }
 
 .groep-kop { font-size: 1.15rem; margin: 0.9rem 0 0.75rem; }
 .groep-kop:first-child { margin-top: 0; }
+
+.blok-kop {
+  font-size: var(--txt-l); margin-top: 2rem; padding-top: 1.25rem;
+  border-top: 2px solid var(--groen-licht);
+}
 .bedrag-paar .geld-wrap { max-width: none; }
 
 .keuzeknoppen { display: flex; flex-wrap: wrap; gap: 0.6rem; }
@@ -813,7 +818,7 @@ table.data.smal td .uw { padding: 0.1rem 0.4rem; margin-right: calc(-0.4rem - 2p
         <p class="voet-meta">
       <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0<span class="uit" aria-hidden="true">&#8599;</span><span class="sr-only"> (opent in een nieuw tabblad)</span></a>
       &middot; <a href="mailto:hans@invaarcalculator.nl">Contact<span class="sr-only"> (opent uw e-mailprogramma)</span></a>
-      &middot; <span id="voet-release">Release 1.8.0</span>
+      &middot; <span id="voet-release">Release 1.9.0</span>
     </p>
   </div>
 </footer>
@@ -3071,6 +3076,17 @@ table.data.smal td .uw { padding: 0.1rem 0.4rem; margin-right: calc(-0.4rem - 2p
                 const ratioNPGewoon = ratioNP;
                 const aDeel = Number(i.deelnemer.aowDeelPartner ?? 0);
                 let aowDeelPartner = null;
+                const profNpA = i.deelnemer.profielNp;
+                const npInPerioden = i.route === 'upo' && !!profNpA && profNpA.length >= 2 &&
+                    !profNpA.every(t => t.bedrag === profNpA[0].bedrag);
+                let wDeel = aDeel;
+                if (aDeel > 0 && aDeel < 1 && m1.KV_NP > 0 && npInPerioden) {
+                    const y0 = profNpA[0].bedrag;
+                    const v1 = p.m1({ ...i.deelnemer, y0: 1, profielNp: undefined }, i.m1, { spreidingN: i.m2.spreidingN }).KV_NP;
+                    wDeel = aDeel * y0 * v1 / m1.KV_NP;
+                    if (!(finite(wDeel) && wDeel > 0 && wDeel < 1) || profNpA.some(t => !(t.bedrag > aDeel * y0)))
+                        return { ok: false, code: 'INVALID_CALCULATION' };
+                }
                 if (aDeel > 0 && aDeel < 1 && m1.KV_NP > 0) {
                     const kvnp = (pi) => p.m1(i.deelnemer, { ...i.m1, pi }, { spreidingN: i.m2.spreidingN }).KV_NP;
                     const k0 = kvnp(0), vf = (x) => kvnp(x) / k0 - 1, basis = ratioNP - 1;
@@ -3099,7 +3115,7 @@ table.data.smal td .uw { padding: 0.1rem 0.4rem; margin-right: calc(-0.4rem - 2p
                         u = vanaf(ieq + i.extraIndexatieAow) / a0 - 1;
                         if (!finite(ieq, u, uitstel))
                             return { ok: false, code: 'INVALID_CALCULATION' };
-                        const kvGewoon = m1.KV_NP * aDeel, kvDeel = kvGewoon * uitstel;
+                        const kvGewoon = m1.KV_NP * wDeel, kvDeel = kvGewoon * uitstel;
                         capital += kvDeel - kvGewoon;
                         ppk += kvDeel * (1 + u) - kvGewoon * ratioNP;
                         extraKapitaal = kvDeel * (u - basis);
@@ -3108,18 +3124,23 @@ table.data.smal td .uw { padding: 0.1rem 0.4rem; margin-right: calc(-0.4rem - 2p
                         u = vf(ieq + i.extraIndexatieAow);
                         if (!finite(ieq, u))
                             return { ok: false, code: 'INVALID_CALCULATION' };
-                        extraKapitaal = m1.KV_NP * aDeel * (u - basis);
+                        extraKapitaal = m1.KV_NP * wDeel * (u - basis);
                         ppk += extraKapitaal;
                     }
                     ratio = ppk / capital;
-                    ratioNP = (1 - aDeel) * ratioNP + aDeel * (1 + u);
+                    ratioNP = (1 - wDeel) * ratioNP + wDeel * (1 + u);
                     aowDeelPartner = { deel: aDeel, basis, indexatie: ieq, extraIndexatie: i.extraIndexatieAow, verhoging: u, extraKapitaal,
                         ...(uitgesteld ? { uitstel, ingangsleeftijdPartner: xIng } : {}) };
                 }
                 const lagen = verdeelOverLagenV4(i, p, m1.KV_OP, ratioOP, indexatieUitkomst ? indexatieUitkomst.iv : null);
                 const lagenNp = verdeelPartnerOverLagenV4(i, p, m1.KV_NP, ratioNPGewoon, indexatieUitkomst ? indexatieUitkomst.iv : null);
                 const npPerPeriode = lagenNp
-                    ? lagenNp.perPeriode.map(g => aowDeelPartner ? (1 - aDeel) * g + aDeel * (1 + aowDeelPartner.verhoging) : g)
+                    ? lagenNp.perPeriode.map((g, k) => {
+                        if (!aowDeelPartner)
+                            return g;
+                        const prof = i.deelnemer.profielNp, a = aDeel * prof[0].bedrag / prof[k].bedrag;
+                        return g + a * (1 + aowDeelPartner.verhoging - ratioNPGewoon);
+                    })
                     : null;
                 if (npPerPeriode && !finite(...npPerPeriode))
                     return { ok: false, code: 'INVALID_CALCULATION' };
