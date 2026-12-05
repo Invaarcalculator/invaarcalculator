@@ -21,7 +21,7 @@
 <html lang="nl">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-F5RM3ztHaT+V3rDbHF7zJ77GlcODbtFRh/0pSdrxkTM=' 'sha256-c4pxWUooCjPUnHCr8KJKkOEx7OCemWA/5USP8tMJiUQ=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-F5RM3ztHaT+V3rDbHF7zJ77GlcODbtFRh/0pSdrxkTM=' 'sha256-DkpVF2snwJSBKU7ajfs0TtcrgP6JBTx9xvFEyT114cA=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>InvaarVergelijker</title>
 <meta name="description" content="Vergelijk zelf de persoonlijke berekening van uw pensioen na het invaren en leg uw eigen uitkomst naast wat uw pensioenfonds u schreef. Rekent volledig in uw eigen browser.">
@@ -5693,9 +5693,10 @@ var InvaarRente = (function () {
         return '<fieldset class="reeks-leeftijd">' +
             '<legend class="sr-only">' + esc(label) + '</legend>' +
             '<div class="datum-rij">' +
-            '<span class="datum-deel"><label for="' + id + '-j">Jaar</label>' +
+            '<span class="datum-deel"><label for="' + id + '-j">' +
+            'Leeftijd</label>' +
             '<select id="' + id + '-j" data-knipleeftijd="jaren" data-lftnaam="' + esc(naam) + '">' +
-            '<option value="">jaar</option>' + opties(jaren, lft.jaren) +
+            '<option value="">\u2014</option>' + opties(jaren, lft.jaren) +
             '</select></span>' +
             '<span class="datum-deel"><label for="' + id + '-m">Maanden</label>' +
             '<select id="' + id + '-m" data-knipleeftijd="maanden" data-lftnaam="' + esc(naam) + '">' +
@@ -6065,18 +6066,23 @@ var InvaarRente = (function () {
         for (var k = 0; k < treden.length; k++) {
             var t = treden[k];
             var bedragId = idTredeBedrag(reeks, n, k);
-            uit += rij(' data-' + (np ? 'nptrede' : 'trede') + '="' + n + '-' + k + '"', bedragId, labelVoorBedrag(n, k + 1, reeks), leeftijdVelden(naamTrede(reeks, n, k), t.leeftijd, np ? 'Vanaf welke leeftijd van uw partner?' : 'Vanaf welke leeftijd?', vorigeGrensWaarde(n, k, reeks), reeks), geldInvoer(bedragId, 'data-upo="' + n + '" data-soort="' + soortTrede(reeks, k) + '"', t.bedrag, undefined, true), '<button type="button" class="knop knop-tweede" data-tredeweg="' + n + '-' + k +
-                '" data-reeks="' + reeks + '">Verwijder<span class="sr-only"> dit bedrag</span></button>');
+            uit += rij(' data-' + (np ? 'nptrede' : 'trede') + '="' + n + '-' + k + '"', bedragId, labelVoorBedrag(n, k + 1, reeks), leeftijdVelden(naamTrede(reeks, n, k), t.leeftijd, np ? 'Vanaf welke leeftijd van uw partner?' : 'Vanaf welke leeftijd?', vorigeGrensWaarde(n, k, reeks), reeks), geldInvoer(bedragId, 'data-upo="' + n + '" data-soort="' + soortTrede(reeks, k) + '"', t.bedrag, undefined, true), (!np && treden.length === 1 && v.meerOp ? '' :
+                '<button type="button" class="knop knop-tweede" data-tredeweg="' + n + '-' + k +
+                    '" data-reeks="' + reeks + '">Verwijder<span class="sr-only"> dit bedrag</span></button>'));
         }
         uit += '</div>';
+        if (!netto && !np && v.meerOp) {
+            uit += '<p class="hint" id="hint-variabel">Neem beide bedragen over uit uw brief. Bij hoog-laag ' +
+                'is het tweede bedrag lager, bij laag-hoog hoger.</p>';
+        }
         if (!netto && (np ? v.meerNp : v.meerOp)) {
             var vol = treden.length + 1 + (!np && obpActief() ? 1 : 0) >= MAX_TREDEN_SCHERM;
             uit += vol
                 ? '<p class="noot">Meer dan ' + MAX_TREDEN_SCHERM + ' bedragen kan deze ' +
                     'calculator niet doorrekenen.</p>'
                 : '<p class="trede-knoppen"><button type="button" class="knop knop-tweede" ' +
-                    'data-tredebij="' + n + '" data-reeks="' + reeks + '">Volgend bedrag' +
-                    '<span class="sr-only">' + (np ? ' partnerpensioen' : ' pensioen') + '</span>' +
+                    'data-tredebij="' + n + '" data-reeks="' + reeks + '">Nog een bedrag' +
+                    '<span class="sr-only">' + (np ? ' van het partnerpensioen' : ' van het pensioen') + '</span>' +
                     ' toevoegen</button></p>';
         }
         if (aowHint) {
@@ -7007,12 +7013,13 @@ var InvaarRente = (function () {
         }
         if (tppActief() && tppSplitsing(sc)) {
             meldingen += '<p class="noot" id="noot-tpp">Uw brief noemt \u00e9\u00e9n bedrag partnerpensioen. ' +
-                'Wij gaan ervan uit dat dat bedrag na invaren alleen het levenslange deel is, en v\u00f3\u00f3r ' +
-                'invaren het levenslange en het tijdelijke deel samen. Daarom staat het hier naast de regel ' +
-                'Partnerpensioen, het levenslange deel, en rekent de calculator de verhoging voor dat deel alleen. ' +
-                'Het percentage partnerpensioen in uw brief komt daardoor lager uit dan hier. Dat het fonds het zo ' +
-                'doet, is afgeleid uit \u00e9\u00e9n ingezonden brief en niet bevestigd. Het tijdelijk ' +
-                'partnerpensioen na invaren staat niet in de brief en is alleen berekend.</p>';
+                'V\u00f3\u00f3r invaren is dat het levenslange en het tijdelijke deel samen, na invaren alleen het ' +
+                'levenslange deel. Daarom staat het bedrag uit uw brief hier naast de regel Partnerpensioen. Het ' +
+                'percentage partnerpensioen in uw brief komt daardoor lager uit dan hier.</p>' +
+                '<p class="noot" id="noot-tpp-na">Wat er na invaren met uw tijdelijk partnerpensioen gebeurt, staat ' +
+                'niet in de brief en nog niet in mijn-Shellpensioen. Deze calculator gaat ervan uit dat het als apart ' +
+                'bedrag doorloopt tot de AOW-leeftijd van uw partner, met een eigen verhoging. Dat is niet ' +
+                'bevestigd.</p>';
         }
         if (v.aowAan && !v.aowBrief) {
             meldingen += '<p class="noot" id="noot-aow-erin">U heeft geen aparte brief voor uw ' +
@@ -8139,6 +8146,12 @@ var InvaarRente = (function () {
         var tot = k < treden.length ? lft(treden[k]) : null;
         var stuk = (k > 0 && tredeProbleem(n, k - 1, reeks) !== null) ||
             (k < treden.length && tredeProbleem(n, k, reeks) !== null);
+        if (!stuk && !np && k === 0 && k < treden.length && tot === null && van !== null) {
+            return 'Pensioen vanaf ' + van + ' tot \u2026';
+        }
+        if (!stuk && !np && k > 0 && van === null && tredenVan(upoRegel(n), reeks).length >= k) {
+            return 'Bedrag vanaf \u2026';
+        }
         if (van === null || (k < treden.length && tot === null) || stuk)
             return vast;
         var grootheid = k === 0 ? (np ? 'Partnerpensioen' : 'Pensioen') : 'Bedrag';
@@ -8838,6 +8851,8 @@ var InvaarRente = (function () {
     function jaNeeNaarKern(naam, aan) {
         if (naam === 'meerOp' || naam === 'meerNp') {
             v[naam] = aan;
+            if (naam === 'meerOp' && aan && upoRegel(0).treden.length === 0)
+                upoRegel(0).treden.push(legeTrede());
             upoNaarKern();
             return;
         }
