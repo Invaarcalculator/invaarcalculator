@@ -21,7 +21,7 @@
 <html lang="nl">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-F5RM3ztHaT+V3rDbHF7zJ77GlcODbtFRh/0pSdrxkTM=' 'sha256-NZdylFUyVarPWoIk48sxW8euDpUk5RdKnAvxtfmg8ME=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-F5RM3ztHaT+V3rDbHF7zJ77GlcODbtFRh/0pSdrxkTM=' 'sha256-c4pxWUooCjPUnHCr8KJKkOEx7OCemWA/5USP8tMJiUQ=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>InvaarVergelijker</title>
 <meta name="description" content="Vergelijk zelf de persoonlijke berekening van uw pensioen na het invaren en leg uw eigen uitkomst naast wat uw pensioenfonds u schreef. Rekent volledig in uw eigen browser.">
@@ -7197,17 +7197,18 @@ var InvaarRente = (function () {
             '"stap 6" = de stap in de calculator waar het getal staat; zonder stap staat het alleen in dit bericht.');
         r.push('');
         r.push('WAT IK HEB INGEVULD');
+        var jn = function (aan, extra) { return aan ? 'ja' + (extra ? ', ' + extra : '') : 'nee'; };
         rij('Deelnemer', g(s.geslacht) + ', ' + maandJaarNl(i.birthDate), 'stap 1');
-        if (i.hasPartner)
-            rij('Partner', g(s.partnerGeslacht) + ', ' + maandJaarNl(i.partnerBirthDate), 'stap 1');
-        var dgNu = briefDg();
-        rij('Dekkingsgraad', (dgTekst() || NIET_INGEVULD) +
-            (dgNu !== null && Math.abs(dgNu - DG_BRIEF) > 1e-9
-                ? ' (wijkt af; de brief is gebaseerd op ' + pctKort(DG_BRIEF * 100, 1) + ', 31 juli 2026)' : ''), 'stap 3');
-        rij('Rente', 'RTS van DNB van ' + rtsTekst(), 'stap 3');
-        if (v.aowAan) {
-            rij(AOW_LABEL, v.aowBrief ? 'ja' : 'nee, geen aparte brief', 'stap 1');
+        rij('Partner', i.hasPartner ? g(s.partnerGeslacht) + ', ' + maandJaarNl(i.partnerBirthDate)
+            : 'geen partnerpensioen', 'stap 1');
+        var keuzes = ['variabel pensioen: ' + jn(v.meerOp),
+            'TOP: ' + jn(obpActief(), obpActief() && obpGrens() ? 'tot ' + maandJaarNl(obpGrens()) : ''),
+            'buitenland vóór 2006: ' + jn(v.aowAan) + (v.aowAan ? ', aparte brief: ' + jn(v.aowBrief) : '')];
+        if (i.hasPartner) {
+            keuzes.push('tijdelijk partnerpensioen: ' +
+                jn(tppActief(), tppActief() && tppGrens() ? 'tot ' + maandJaarNl(tppGrens()) : ''));
         }
+        rij('Keuzes', keuzes.join('; '), 'stap 1');
         if (aowBriefActief()) {
             rij('Ingang ' + AOW_LABEL, ingangTekst('aow') || NIET_INGEVULD, 'stap 2');
         }
@@ -7216,12 +7217,11 @@ var InvaarRente = (function () {
             rij('AOW-deel in het partnerpensioen', getal2(rond2(aowDeel * 100)) + ' van het partnerpensioen, ingang ' +
                 (ingangTekst('aowDeel') || NIET_INGEVULD), 'stap 2');
         }
-        if (obpActief() && obpGrens()) {
-            rij('Tijdelijk ouderdomspensioen', 'tot ' + maandJaarNl(obpGrens()), 'stap 2');
-        }
-        if (tppActief() && tppGrens()) {
-            rij('Tijdelijk partnerpensioen', 'tot ' + maandJaarNl(tppGrens()), 'stap 2');
-        }
+        var dgNu = briefDg();
+        rij('Dekkingsgraad', (dgTekst() || NIET_INGEVULD) +
+            (dgNu !== null && Math.abs(dgNu - DG_BRIEF) > 1e-9
+                ? ' (wijkt af; de brief is gebaseerd op ' + pctKort(DG_BRIEF * 100, 1) + ', 31 juli 2026)' : ''), 'stap 3');
+        rij('Rente', 'RTS van DNB van ' + rtsTekst(), 'stap 3');
         var obpRegels = regels.filter(function (x) { return x.soort === 'overbrugging'; });
         var splitsing = obpSplitsing(sc);
         var opRegels = regels.filter(function (x) { return x.soort === 'pensioen'; });
