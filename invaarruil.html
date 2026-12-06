@@ -632,6 +632,8 @@ table.data td .uw {
 }
 .legenda { font-size: var(--txt-s); margin: 0 0 0.9rem; }
 .schatter .lange-tekst p { font-size: var(--txt-s); margin-bottom: 0.7rem; }
+
+.ruil .lange-tekst a { color: var(--groen-donker); }
 .schatter .priv-kaart { padding: 0.8rem 0.9rem; font-size: var(--txt-s); }
 .schatter .priv-kaarten, .schatter .lange-tekst { margin-bottom: 1rem; }
 
@@ -704,7 +706,7 @@ table.data td .uw {
         <p class="voet-meta">
       <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0<span class="uit" aria-hidden="true">&#8599;</span><span class="sr-only"> (opent in een nieuw tabblad)</span></a>
       &middot; <a href="mailto:hans@invaarcalculator.nl">Contact<span class="sr-only"> (opent uw e-mailprogramma)</span></a>
-      &middot; <span id="voet-release">Release 0.6.7</span>
+      &middot; <span id="voet-release">Release 0.7.0</span>
     </p>
   </div>
 </footer>
@@ -5575,7 +5577,7 @@ var InvaarRuil = (function () {
 <script>
 (function () {
     'use strict';
-    var VERSIE = '0.6.7';
+    var VERSIE = '0.7.0';
     var K = Rekenkern;
     var Z = InvaarRente.maak(K);
     var Q = InvaarRuil.maak(K, Z);
@@ -5856,76 +5858,62 @@ var InvaarRuil = (function () {
             '<button type="button" class="keuzeknop" id="knop-uitleg" data-scherm="uitleg">Uitleg</button></div></section>';
     }
     function uitleg() {
-        var eigen = '';
-        var inv = lees();
-        if (!inv.melding) {
-            var kaal = gevalVoor(inv.invoer);
-            if (!kaal.code) {
-                var gv = Q.volledig(kaal);
-                eigen = ' Bij uw invoer en de stand van de tweede schuif is dat ongeveer ' +
-                    rond(Q.ruil(gv, v.spreiding / 100).garantie) + ', tegenover de ' + rond(gv.bijdrage.kapitaal) +
-                    ' uit de transitiebijdrage. Aan de uiteinden van die schuif: ' + rond(Q.ruil(gv, SPREIDING.min / 100).garantie) +
-                    ' en ' + rond(Q.ruil(gv, SPREIDING.max / 100).garantie) + '.';
-            }
-        }
+        var wortel5 = Math.sqrt(5);
         var alineas = [
-            'InvaarRuil berekent wat u bij het invaren krijgt en schat het risico dat u daarmee overneemt. ' +
-                'De pagina geeft geen oordeel.',
-            'De berekening. Uw pensioen na invaren is berekend zoals in de InvaarVergelijker: de standaardmethode, een dekkingsgraad ' +
-                'van ' + pctKaal(Q.DG * 100) + ' (eind juli 2026; de definitieve dekkingsgraad is pas bij het invaren bekend) en de ' +
-                'rentetermijnstructuur van DNB van 31 juli 2026. Het bedrag is dat met de hele transitiebijdrage van Shell, bij die ' +
-                'dekkingsgraad in totaal €' + NBSP + '500 miljoen. Een deel daarvan zit nog niet in het vermogen van eind juli 2026; de ' +
-                'InvaarVergelijker toont daarom als hoofduitkomst een iets lager bedrag. De rest van de stijging komt uit de buffer van het ' +
-                'fonds, die bij het invaren wordt verdeeld.',
-            'Omgerekend naar nu. Het deel van uw pensioen dat uit de transitiebijdrage komt, is ook als één bedrag gegeven: de waarde nu van ' +
-                'dat deel over uw leven, voor uw ouderdomspensioen en, als u dat heeft, uw partnerpensioen samen. U kunt het niet opnemen; het maakt het ' +
-                'vergelijkbaar met andere bedragen.',
-            'Wat u opgeeft. De bijstortgarantie van Shell beschermde uw nominale pensioen: het bedrag in euro’s, zonder inflatie. ' +
-                'Na het invaren is er geen ondergrens meer. Dalingen worden wel gedempt: een jaarresultaat wordt over vijf jaar verwerkt, en ' +
-                'het fonds houdt een reserve aan die verlagingen opvangt zolang zij er is.',
-            'Het plaatje. Onder “De uitruil” staat uw bruto ouderdomspensioen per jaar tegen uw leeftijd, tot ' + EINDE_PLAATJE +
-                ' jaar en over ten minste tien jaar. De doorgetrokken lijn is de middelste uitkomst van het nieuwe pensioen; de band is waar ' +
-                'het in 9 van de 10 gevallen uitkomt. De gestreepte lijn is het oude, gegarandeerde bedrag; het donkere deel van de band ligt ' +
-                'daaronder. Het partnerpensioen staat niet in het plaatje.',
-            'De lijn met inflatie. De fijne stippellijn is het oude pensioen als het elk jaar met de inflatie van de eerste schuif was ' +
-                'gestegen. De oude indexatie was voorwaardelijk; de lijn laat zien wat volle indexatie zou zijn geweest. Het nieuwe pensioen ' +
-                'is getekend zonder gemiddelde stijging; stijgt het gemiddeld wel, dan loopt het in het plaatje mee omhoog. De pagina rekent ' +
-                'niet uit of het nieuwe pensioen de inflatie bijhoudt.',
-            'De kansen. De regel onder het plaatje zegt, voor drie leeftijden, in hoeveel van de ' + Q.PADEN.toLocaleString('nl-NL') +
-                ' doorgerekende gevallen uw nieuwe ouderdomspensioen onder het oude bedrag ligt. Meer schommeling maakt die kansen groter.',
-            'De schommeling. De tweede schuif stelt in hoe sterk het nieuwe pensioen schommelt. De zin erbij zegt wat dat in een gewoon jaar ' +
-                'betekent: in ongeveer twee van de drie jaren blijft de verandering binnen dat percentage, in de andere is zij groter. Omdat een ' +
-                'jaarresultaat over vijf jaar wordt verwerkt, beweegt het pensioen minder dan het resultaat zelf, en in de eerste jaren na het ' +
-                'invaren nog minder. Meer schommeling maakt de band in het plaatje breder; helemaal links schommelt het pensioen niet en is er ' +
-                'geen band. Hoe sterk het nieuwe pensioen van ' +
-                K.CONFIG.shortLabel + ' zal schommelen is nog niet bekend: het fonds heeft nog geen eigen resultaten. De beginstand van de ' +
-                'schuif is afgeleid van acht jaar resultaten van een ander fonds met een variabel pensioen.',
-            'De prestatie van het fonds. Zij zit op twee plekken in de berekening. Wat het fonds tot nu toe heeft verdiend, zit in de ' +
-                'dekkingsgraad, en daarmee in het bedrag waarop uw nieuwe pensioen begint. Wat het fonds daarna doet, komt elk jaar als ' +
-                'jaarresultaat in uw pensioen. Een jaarresultaat is niet het rendement zelf, maar het verschil met wat het fonds nodig had om ' +
-                'de pensioenen gelijk te houden: verdient het precies dat, dan is het resultaat nul en blijft uw pensioen gelijk; verdient het ' +
-                'meer, dan stijgt uw pensioen; verdient het minder, dan daalt het. Ook veranderingen in de rente en in de levensverwachting ' +
-                'tellen mee in het resultaat.',
-            'De aannames. Gerekend is alsof het fonds gemiddeld precies verdient wat het nodig heeft: de jaarresultaten zijn gemiddeld nul, ' +
-                'en uw nieuwe pensioen stijgt en daalt gemiddeld niet. Dat is een keuze, en zij bepaalt de uitkomst: doet het fonds het ' +
-                'gemiddeld beter, dan stijgt uw pensioen en zijn de kansen kleiner; doet het het gemiddeld slechter, dan zijn zij groter. Er is ' +
-                'geen schuif voor. De reserve die dalingen dempt is niet meegerekend; met die reserve zijn de kansen kleiner dan de regel ' +
-                'onder het plaatje zegt.',
-            'Zo is gerekend. Dit is een Monte Carlo-simulatie. Het nieuwe pensioen krijgt elk jaar een vijfde van elk van de laatste vijf ' +
-                'jaarresultaten. Die jaarresultaten zijn ' + Q.PADEN.toLocaleString('nl-NL') + ' keer willekeurig getrokken uit een normale ' +
-                'verdeling rond nul, met de schommeling van de tweede schuif; elk jaar staat los van de jaren ervoor. De band in het plaatje ' +
-                'loopt van het 5e tot het 95e percentiel van die uitkomsten. Uitzonderlijk slechte jaren, en slechte jaren achter elkaar, ' +
-                'kunnen in werkelijkheid vaker voorkomen dan in deze berekening. De trekkingen liggen vast: dezelfde invoer geeft altijd ' +
-                'hetzelfde getal.',
-            'Wat de garantie waard is. Dat is in een bedrag uit te drukken: wat de garantie gemiddeld zou hebben uitgekeerd, in elk jaar ' +
-                'waarin het nieuwe pensioen onder het oude bedrag komt het verschil, ouderdoms- en partnerpensioen samen.' + eigen +
-                ' Het bedrag volgt bijna geheel uit de aannames hierboven en staat daarom niet op het scherm. Het is een verwachte waarde, ' +
-                'geen prijs van een verzekering.',
-            'Wat er niet in zit. Een pensioen met meerdere bedragen (hoog-laag), een tijdelijk ouderdoms- of partnerpensioen en het ' +
-                'AOW-compensatiepensioen.'
+            'InvaarRuil is voor wie al pensioen van ' + K.CONFIG.shortLabel + ' ontvangt. De pagina berekent wat u bij het invaren krijgt ' +
+                'en schat het risico dat u daarbij overneemt. De pagina geeft geen oordeel.',
+            ['Wat u krijgt. Uw nieuwe pensioen is berekend zoals in de ', { vergelijker: 'InvaarVergelijker' },
+                ', bij een dekkingsgraad van ' + pctKaal(Q.DG * 100) + ' (eind juli 2026). De definitieve dekkingsgraad is pas bij het invaren ' +
+                    'bekend; het bedrag kan dus nog veranderen. De hele transitiebijdrage van Shell is meegerekend. Wat daarvan uit die bijdrage ' +
+                    'komt, is het verschil tussen uw pensioen met en zonder de bijdrage. De rest van de stijging komt uit de buffer van het ' +
+                    'fonds, die bij het invaren wordt verdeeld.'],
+            'Omgerekend naar nu. Het deel uit de transitiebijdrage staat er ook als één bedrag: wat dat deel over uw hele leven waard is, ' +
+                'uw partnerpensioen meegeteld als u dat heeft. U kunt dit bedrag niet opnemen.',
+            'Wat u opgeeft. De bijstortgarantie van Shell beschermt uw nominale pensioen: het bedrag in euro’s, zonder inflatie. ' +
+                'Bij het invaren vervalt die garantie. Daarna is er geen ondergrens meer.',
+            'Hoe het nieuwe pensioen beweegt. Elk jaar stelt het fonds een jaarresultaat vast. Dat is niet het rendement zelf, maar het ' +
+                'verschil met wat het fonds nodig had om de pensioenen gelijk te houden. Is het resultaat nul, dan blijft uw pensioen gelijk; ' +
+                'is het positief, dan stijgt het; is het negatief, dan daalt het. Ook veranderingen in de rente en in de levensverwachting ' +
+                'tellen mee. Dalingen worden gedempt: elk jaarresultaat wordt over vijf jaar verwerkt, en het fonds heeft een reserve die ' +
+                'verlagingen opvangt tot die leeg is.',
+            'Het plaatje. U ziet uw bruto ouderdomspensioen per jaar, vanaf het invaren tot uw ' + EINDE_PLAATJE + 'e (bent u ouder dan ' +
+                (EINDE_PLAATJE - 10) + ': de eerste tien jaar). De doorgetrokken lijn is de middelste uitkomst van het nieuwe pensioen. De band ' +
+                'laat zien waar het in 9 van de 10 gevallen uitkomt. De gestreepte lijn is uw oude, gegarandeerde bedrag; in het donkere deel ' +
+                'ligt het nieuwe pensioen daaronder. Het partnerpensioen staat niet in het plaatje.',
+            'De lijn met inflatie. De fijne stippellijn laat zien hoe uw oude pensioen zou stijgen als het elk jaar volledig werd ' +
+                'geïndexeerd met de inflatie van de schuif. In de oude regeling is indexatie voorwaardelijk; de lijn is dus geen belofte. ' +
+                'De pagina rekent niet uit of uw nieuwe pensioen de inflatie bijhoudt.',
+            'De kansen. Onder het plaatje staat voor drie leeftijden hoe groot de kans is dat uw nieuwe ouderdomspensioen op die leeftijd ' +
+                'onder het oude bedrag ligt. “1 op 19” betekent: in 1 van de 19 doorgerekende gevallen. Het gaat om de kans op die ' +
+                'leeftijd, niet om de kans dat het ooit gebeurt; die is groter.',
+            'De schuif voor de schommeling. Hiermee stelt u in hoe sterk het nieuwe pensioen van jaar tot jaar beweegt. Het percentage geldt ' +
+                'voor een gewoon jaar: in ongeveer twee van de drie jaren is de verandering kleiner, in één van de drie groter. Helemaal links ' +
+                'beweegt het pensioen niet. Hoe sterk het pensioen van ' + K.CONFIG.shortLabel + ' echt gaat schommelen, is nog niet bekend; ' +
+                'de beginstand is afgeleid van acht jaar resultaten van een ander fonds met een variabel pensioen.',
+            'De aannames. De uitkomst hangt af van vier aannames. Eén: de dekkingsgraad van eind juli 2026 en de hele transitiebijdrage. ' +
+                'Twee: het fonds presteert gemiddeld precies zoals nodig, dus het jaarresultaat is gemiddeld nul. Daarom loopt de middelste ' +
+                'lijn vlak. Presteert het fonds gemiddeld beter, dan ligt uw pensioen hoger dan getekend en zijn de kansen kleiner; presteert ' +
+                'het slechter, dan zijn ze groter. Hiervoor is geen schuif. Drie: de reserve die dalingen opvangt is niet meegerekend; met ' +
+                'die reserve zijn de kansen kleiner dan onder het plaatje staat. Vier: goede en slechte jaren wisselen elkaar willekeurig af. ' +
+                'In werkelijkheid kunnen uitzonderlijk slechte jaren, en slechte jaren achter elkaar, vaker voorkomen.',
+            'Zo is gerekend. Het nieuwe pensioen is ' + Q.PADEN.toLocaleString('nl-NL') + ' keer doorgerekend (een Monte Carlo-simulatie). ' +
+                'In elke doorrekening is voor elk jaar een jaarresultaat getrokken uit een normale verdeling rond nul, los van de andere jaren. ' +
+                'Het pensioen verandert elk jaar met een vijfde van elk van de laatste vijf jaarresultaten. Daardoor is de spreiding van de ' +
+                'jaarresultaten ruim twee keer het percentage bij de schuif. De band loopt van het 5e tot het 95e percentiel. De trekkingen ' +
+                'liggen vast: dezelfde invoer geeft altijd dezelfde uitkomst. Het pensioen zelf is berekend met de standaardmethode en de ' +
+                'rentetermijnstructuur van DNB van 31 juli 2026.',
+            'Wat er niet in zit. Een pensioen met meerdere bedragen (hoog-laag), een tijdelijk ouderdoms- of partnerpensioen, het ' +
+                'AOW-compensatiepensioen en belasting: alle bedragen zijn bruto.'
         ];
+        if (wortel5 < 2 || wortel5 > 2.5)
+            throw new Error('de Uitleg zegt "ruim twee keer"');
+        var stuk = function (d) {
+            return typeof d === 'string' ? esc(d)
+                : '<a href="https://invaarcalculator.nl/invaarvergelijker.html" target="_blank" rel="noopener" id="link-vergelijker">' + esc(d.vergelijker) +
+                    '<span class="uit" aria-hidden="true">&#8599;</span><span class="sr-only"> (opent in een nieuw tabblad)</span></a>';
+        };
         return '<section class="kaart"><h2 id="pagina-kop" tabindex="-1">Uitleg</h2><div class="lange-tekst">' +
-            alineas.map(function (a) { return '<p>' + esc(a) + '</p>'; }).join('') + '</div>' +
+            alineas.map(function (a) { return '<p>' + (typeof a === 'string' ? esc(a) : a.map(stuk).join('')) + '</p>'; }).join('') + '</div>' +
             '<p class="knoprij-schatter"><button type="button" class="keuzeknop" id="knop-terug" data-scherm="hoofd">Terug</button></p></section>';
     }
     function privKaart(titel, inhoud, uitgelicht) {
