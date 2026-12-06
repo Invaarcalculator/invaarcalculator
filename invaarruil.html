@@ -704,7 +704,7 @@ table.data td .uw {
         <p class="voet-meta">
       <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0<span class="uit" aria-hidden="true">&#8599;</span><span class="sr-only"> (opent in een nieuw tabblad)</span></a>
       &middot; <a href="mailto:hans@invaarcalculator.nl">Contact<span class="sr-only"> (opent uw e-mailprogramma)</span></a>
-      &middot; <span id="voet-release">Release 0.6.6</span>
+      &middot; <span id="voet-release">Release 0.6.7</span>
     </p>
   </div>
 </footer>
@@ -5575,7 +5575,7 @@ var InvaarRuil = (function () {
 <script>
 (function () {
     'use strict';
-    var VERSIE = '0.6.6';
+    var VERSIE = '0.6.7';
     var K = Rekenkern;
     var Z = InvaarRente.maak(K);
     var Q = InvaarRuil.maak(K, Z);
@@ -5900,9 +5900,16 @@ var InvaarRuil = (function () {
                 'geen band. Hoe sterk het nieuwe pensioen van ' +
                 K.CONFIG.shortLabel + ' zal schommelen is nog niet bekend: het fonds heeft nog geen eigen resultaten. De beginstand van de ' +
                 'schuif is afgeleid van acht jaar resultaten van een ander fonds met een variabel pensioen.',
-            'De aannames. Gerekend is alsof uw nieuwe pensioen gemiddeld niet stijgt en niet daalt: de jaarresultaten zijn gemiddeld nul. ' +
-                'Dat is een keuze, en zij bepaalt de uitkomst: stijgt het nieuwe pensioen gemiddeld, dan zijn de kansen kleiner; daalt het ' +
-                'gemiddeld, dan groter. De reserve die dalingen dempt is niet meegerekend; met die reserve zijn de kansen kleiner dan de regel ' +
+            'De prestatie van het fonds. Zij zit op twee plekken in de berekening. Wat het fonds tot nu toe heeft verdiend, zit in de ' +
+                'dekkingsgraad, en daarmee in het bedrag waarop uw nieuwe pensioen begint. Wat het fonds daarna doet, komt elk jaar als ' +
+                'jaarresultaat in uw pensioen. Een jaarresultaat is niet het rendement zelf, maar het verschil met wat het fonds nodig had om ' +
+                'de pensioenen gelijk te houden: verdient het precies dat, dan is het resultaat nul en blijft uw pensioen gelijk; verdient het ' +
+                'meer, dan stijgt uw pensioen; verdient het minder, dan daalt het. Ook veranderingen in de rente en in de levensverwachting ' +
+                'tellen mee in het resultaat.',
+            'De aannames. Gerekend is alsof het fonds gemiddeld precies verdient wat het nodig heeft: de jaarresultaten zijn gemiddeld nul, ' +
+                'en uw nieuwe pensioen stijgt en daalt gemiddeld niet. Dat is een keuze, en zij bepaalt de uitkomst: doet het fonds het ' +
+                'gemiddeld beter, dan stijgt uw pensioen en zijn de kansen kleiner; doet het het gemiddeld slechter, dan zijn zij groter. Er is ' +
+                'geen schuif voor. De reserve die dalingen dempt is niet meegerekend; met die reserve zijn de kansen kleiner dan de regel ' +
                 'onder het plaatje zegt.',
             'Zo is gerekend. Dit is een Monte Carlo-simulatie. Het nieuwe pensioen krijgt elk jaar een vijfde van elk van de laatste vijf ' +
                 'jaarresultaten. Die jaarresultaten zijn ' + Q.PADEN.toLocaleString('nl-NL') + ' keer willekeurig getrokken uit een normale ' +
