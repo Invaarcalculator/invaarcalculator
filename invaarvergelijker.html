@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
-  InvaarVergelijker v1.9.0 (standaardmethode), onderdeel van Invaarcalculator®
-  Build: 2026-12-03
+  InvaarVergelijker v2.0.0 (standaardmethode), onderdeel van Invaarcalculator®
+  Build: 2026-12-06
 
   Onafhankelijk rekenhulpmiddel voor SSPF-deelnemers.
   Vergelijkt de eerste berekening van SSPF (de brief van november 2026)
@@ -21,7 +21,7 @@
 <html lang="nl">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-F5RM3ztHaT+V3rDbHF7zJ77GlcODbtFRh/0pSdrxkTM=' 'sha256-DkpVF2snwJSBKU7ajfs0TtcrgP6JBTx9xvFEyT114cA=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-jXd4T9dGvlqQbXNdaOjfcv4Ya7xQXn2/lQ8kZpg7FQQ=' 'sha256-vDfasT9/1ouV3gNVBrS4SQ0wEDUBWdjO8x2fiqHdTd0=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>InvaarVergelijker</title>
 <meta name="description" content="Vergelijk zelf de persoonlijke berekening van uw pensioen na het invaren en leg uw eigen uitkomst naast wat uw pensioenfonds u schreef. Rekent volledig in uw eigen browser.">
@@ -553,6 +553,8 @@ table.tijd-tabel th[scope="row"], table.tijd-tabel thead th:first-child { text-a
   table.data, table.rap { page-break-inside: auto; }
   
   table.dg-tabel { page-break-inside: avoid; break-inside: avoid; }
+  
+  .transitie-blok { page-break-inside: avoid; break-inside: avoid; }
   tr, .noot { page-break-inside: avoid; }
   .rap-kop { page-break-after: avoid; }
   a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 9pt; }
@@ -649,7 +651,7 @@ h2 + .reeks { margin-top: 1rem; }
       &middot; <a href="mailto:hans@invaarcalculator.nl">Contact<span class="sr-only"> (opent uw e-mailprogramma)</span></a>
       &middot; <a href="#" id="voet-disclaimer">Disclaimer</a>
       &middot; <a href="#" id="voet-privacy">Privacy</a>
-      &middot; <span id="voet-release">Release 1.9.0</span>
+      &middot; <span id="voet-release">Release 2.0.0</span>
     </p>
   </div>
 </footer>
@@ -2779,6 +2781,7 @@ h2 + .reeks { margin-top: 1rem; }
                 i.deelnemer.pen > 0 && finite(i.deelnemer.pen, i.deelnemer.x0, i.m1.r, i.m2.dekkingsgraad, i.m2.fondsvermogen ?? NaN, i.scenario.dekkingsgraad, i.scenario.bijstort, i.scenario.reedsVerwerkteBijstort, i.verwachteIndexatie, i.extraIndexatieAow) &&
                 i.m2.dekkingsgraad > 0 && i.scenario.dekkingsgraad > 0 &&
                 i.scenario.bijstort >= 0 && i.scenario.reedsVerwerkteBijstort >= 0 &&
+                (i.scenario.vermogenscorrectieMln === undefined || Number.isFinite(i.scenario.vermogenscorrectieMln)) &&
                 (i.route !== 'netto' || i.pensioenNettoMaand !== null && Number.isFinite(i.pensioenNettoMaand) && i.pensioenNettoMaand > 0) &&
                 (i.aowCompensatieJaar === null || Number.isFinite(i.aowCompensatieJaar) && i.aowCompensatieJaar > 0);
         }
@@ -2884,7 +2887,7 @@ h2 + .reeks { margin-top: 1rem; }
                 const baseM2 = p.m2(i.deelnemer, k, i.m2);
                 const newFund = i.scenario.dekkingsgraad * (i.m2.fondsvermogen / i.m2.dekkingsgraad);
                 const params = { ...i.m2, dekkingsgraad: i.scenario.dekkingsgraad, fondsvermogen: newFund,
-                    bijstort: 0 };
+                    bijstort: i.scenario.vermogenscorrectieMln ?? 0 };
                 const projected = p.m2(i.deelnemer, k, params);
                 let capital = m1.KV, ppk = projected.ppkTotal;
                 let indexatieUitkomst = null;
@@ -3940,6 +3943,45 @@ h2 + .reeks { margin-top: 1rem; }
                 zonderKostenopslag: config.model.uitkeringZonderKostenopslag === true,
             };
         }
+        function transitiebijdrageVoor(i, hoofd, totaalMln, reedsMln, porten) {
+            const nogMln = Math.max(0, totaalMln - reedsMln);
+            const reken = (correctieMln) => {
+                if (correctieMln === 0)
+                    return { op: hoofd.ouderdomspensioen.na, kapitaal: hoofd.pensioenkapitaalNaInvaren };
+                const antwoord = berekenResultaatProjectieV4({
+                    ...i, aowCompensatieJaar: null,
+                    scenario: { ...i.scenario, vermogenscorrectieMln: correctieMln },
+                }, porten);
+                if (!antwoord.ok)
+                    return null;
+                return { op: antwoord.result.ouderdomspensioen.na, kapitaal: antwoord.result.pensioenkapitaalNaInvaren };
+            };
+            const zonder = reken(-reedsMln), vol = reken(nogMln);
+            if (!zonder || !vol)
+                return null;
+            const nu = hoofd.ouderdomspensioen.nu, na = hoofd.ouderdomspensioen.na;
+            if (!(zonder.op.jaar <= na.jaar && na.jaar <= vol.op.jaar))
+                return null;
+            const verschil = (a, b) => ({ jaar: b.jaar - a.jaar, maand: round2(b.maand - a.maand) });
+            const uit = verschil(zonder.op, vol.op);
+            const verhoging = vol.op.jaar - nu.jaar;
+            return {
+                totaalMln, reedsOntvangenMln: reedsMln, nogTeOntvangenMln: nogMln,
+                zonderBijdrage: zonder.op,
+                metVolledigeBijdrage: vol.op,
+                reedsOntvangen: verschil(zonder.op, na),
+                nogTeOntvangen: verschil(na, vol.op),
+                uitBijdrage: uit,
+                verhogingMetVolledigeBijdrage: nu.jaar > 0 ? verhoging / nu.jaar : 0,
+                aandeelInVerhoging: verhoging > 0 ? uit.jaar / verhoging : null,
+                aandeelVanPensioenNu: nu.jaar > 0 ? uit.jaar / nu.jaar : 0,
+                kapitaal: {
+                    zonderBijdrage: zonder.kapitaal,
+                    hoofduitkomst: hoofd.pensioenkapitaalNaInvaren,
+                    metVolledigeBijdrage: vol.kapitaal,
+                },
+            };
+        }
         function maakRekenkernV4(motoren) {
             function berekenInvaar(invoer, config, weergave) {
                 const porten = motoren;
@@ -4050,6 +4092,17 @@ h2 + .reeks { margin-top: 1rem; }
                         catch {
                             methodevergelijking = [];
                         }
+                    }
+                }
+                if (gevraagdeMethodes.includes('standaard')) {
+                    for (const dekkingsgraad of gerekend) {
+                        const sleutel = dekkingsgraadSleutelV4(dekkingsgraad);
+                        const scenario = scenarios[sleutel].standaard;
+                        const i = scenarioInvoer(voorbereid, config, dekkingsgraad, scenario.bijstort, 'standaard', vingerafdruk);
+                        const transitiebijdrage = transitiebijdrageVoor(i, scenario, scenario.bijstort, voorbereid.cascade.reedsOntvangenBijdrage, porten);
+                        if (!transitiebijdrage)
+                            return { ok: false, fouten: [{ veld: `scenarios.${sleutel}.standaard.transitiebijdrage`, code: 'BEREKENING_MISLUKT', oorzaak: 'transitiebijdrage' }] };
+                        scenarios[sleutel] = { ...scenarios[sleutel], standaard: { ...scenario, transitiebijdrage } };
                     }
                 }
                 const m1Basis = basis.tussenresultaten.m1;
@@ -5233,7 +5286,7 @@ var InvaarRente = (function () {
         return;
     }
     var METHODE = 'standaard';
-    var VERSIE = '1.9.0';
+    var VERSIE = '2.0.0';
     var IS_INDEXATIEMETHODE = METHODE === 'sspf';
     var DG_MAX = Math.max.apply(null, K.CONFIG.dekkingsgraden);
     var DG_MAX_TEKST = (DG_MAX * 100).toLocaleString('nl-NL', { maximumFractionDigits: 1 }) + '%';
@@ -7326,6 +7379,12 @@ var InvaarRente = (function () {
             r.push('KAPITAAL');
             kap.forEach(function (k) { rij.apply(null, k); });
         }
+        var tb = !IS_INDEXATIEMETHODE && sc ? sc.transitiebijdrage : null;
+        if (tb && tb.uitBijdrage.jaar > 0) {
+            r.push('');
+            rij('TRANSITIEBIJDRAGE' + STAP(4), tb.reedsOntvangenMln + ' van ' + tb.totaalMln + ' mln ontvangen');
+            rij('Pensioen met de volledige bijdrage', 'berekend ' + pv(tb.verhogingMetVolledigeBijdrage, NIET_BEREKEND), 'waarvan ' + getal2(rond2(tb.aandeelVanPensioenNu * 100)) + '-punt uit de bijdrage', ok(tb.aandeelInVerhoging) ? getal2(rond2(tb.aandeelInVerhoging * 100)) + ' van de verhoging' : NIET_BEREKEND);
+        }
         r.push('');
         r.push('REKENINSTELLINGEN VAN DEZE VERSIE');
         if (IS_INDEXATIEMETHODE) {
@@ -7536,6 +7595,75 @@ var InvaarRente = (function () {
                 '</tbody></table></div>';
         }).join('');
     }
+    function transitieBlokken(sc) {
+        if (IS_INDEXATIEMETHODE || !sc || !sc.transitiebijdrage)
+            return [];
+        var t = sc.transitiebijdrage, op = sc.ouderdomspensioen;
+        if (!(t.uitBijdrage.jaar > 0) || !(op.nu.jaar > 0))
+            return [];
+        var mln = function (x) { return eur(x) + ' miljoen'; };
+        var tovNu = function (jaar) { return pctGetekend((jaar - op.nu.jaar) / op.nu.jaar); };
+        var metReeds = t.reedsOntvangenMln > 0, metNog = t.nogTeOntvangenMln > 0;
+        var punten = function (jaar) { return pctGetekend(jaar / op.nu.jaar); };
+        var rijen = [{ label: 'Nu', waarden: [eur(op.nu.jaar), null] }];
+        if (metReeds) {
+            rijen.push({ label: 'Na invaren, zonder transitiebijdrage',
+                waarden: [eur(t.zonderBijdrage.jaar), tovNu(t.zonderBijdrage.jaar)] });
+            rijen.push({ label: 'Bij: transitiebijdrage al ontvangen', toelichting: mln(t.reedsOntvangenMln) +
+                    ', zit in de dekkingsgraad', waarden: [eur(t.reedsOntvangen.jaar), punten(t.reedsOntvangen.jaar)] });
+        }
+        rijen.push({ label: 'Na invaren, zoals hierboven berekend', totaalrij: true,
+            waarden: [eur(op.na.jaar), tovNu(op.na.jaar)] });
+        if (metNog) {
+            rijen.push({ label: 'Bij: transitiebijdrage nog te ontvangen', toelichting: mln(t.nogTeOntvangenMln),
+                waarden: [eur(t.nogTeOntvangen.jaar), punten(t.nogTeOntvangen.jaar)] });
+            rijen.push({ label: 'Na invaren, met de volledige transitiebijdrage', totaalrij: true,
+                waarden: [eur(t.metVolledigeBijdrage.jaar), tovNu(t.metVolledigeBijdrage.jaar)] });
+        }
+        rijen.push({ label: 'Waarvan uit de transitiebijdrage',
+            toelichting: t.aandeelInVerhoging === null ? undefined
+                : pct(t.aandeelInVerhoging) + ' van de verhoging van ' +
+                    eur(t.metVolledigeBijdrage.jaar - op.nu.jaar) + ' per jaar',
+            waarden: [eur(t.uitBijdrage.jaar), punten(t.uitBijdrage.jaar)] });
+        var wat = 'Uw ouderdomspensioen per jaar, vanaf 1 juli 2027.';
+        if (obpSplitsing(sc)) {
+            wat = 'Uw pensioen en uw tijdelijk ouderdomspensioen samen, per jaar, vanaf 1 juli 2027, in de ' +
+                'periode waarin u beide ontvangt.';
+        }
+        else if (sc.verhoudingOPPerPeriode && sc.verhoudingOPPerPeriode.length > 1) {
+            wat = 'Het eerste bedrag van uw ouderdomspensioen, per jaar, vanaf 1 juli 2027.';
+        }
+        var noot;
+        if (metReeds && metNog) {
+            noot = 'De transitiebijdrage van Shell is in totaal ' + mln(t.totaalMln) + '. Volgens het jaarverslag ' +
+                'was daarvan ' + mln(t.reedsOntvangenMln) + ' al ontvangen; dat bedrag zit in de dekkingsgraad en ' +
+                'dus in de berekening hierboven. Deze tabel laat zien wat de overige ' + mln(t.nogTeOntvangenMln) +
+                ' toevoegt als verder alles gelijk blijft. Het is geen voorspelling: de definitieve dekkingsgraad ' +
+                'van 2027 zal anders zijn, en daarin zit de hele bijdrage al.';
+        }
+        else if (metReeds) {
+            noot = 'De transitiebijdrage van Shell is in totaal ' + mln(t.totaalMln) + '. Die zit in de ' +
+                'dekkingsgraad en dus in de berekening hierboven. Deze tabel laat zien welk deel van uw pensioen ' +
+                'daaruit komt.';
+        }
+        else {
+            noot = 'De transitiebijdrage van Shell is in totaal ' + mln(t.totaalMln) + ' en zit nog niet in de ' +
+                'dekkingsgraad. Deze tabel laat zien wat zij toevoegt als verder alles gelijk blijft. Het is geen ' +
+                'voorspelling.';
+        }
+        return [
+            { soort: 'kop', tekst: 'De transitiebijdrage van Shell in uw pensioen' },
+            { soort: 'noot', tekst: wat },
+            { soort: 'kolomtabel', kolommen: ['', 'Per jaar', 'Ten opzichte van nu'], rijen: rijen },
+            { soort: 'noot', tekst: noot }
+        ];
+    }
+    function transitieBlok(sc) {
+        var blokken = transitieBlokken(sc);
+        if (!blokken.length)
+            return '';
+        return '<div class="transitie-blok" id="blok-transitie">' + rapportHtml({ blokken: blokken }) + '</div>';
+    }
     function schermVerdeling(alleenRomp) {
         var sc = huidigScenario();
         if (!sc) {
@@ -7575,7 +7703,7 @@ var InvaarRente = (function () {
                         'daarom een kleiner deel van de buffer dan het levenslange deel.' }]);
         }
         if (alleenRomp)
-            return rapportHtml({ blokken: romp }) + dekkingsgraadBand(sc, !!sc.aowCompensatie);
+            return rapportHtml({ blokken: romp }) + transitieBlok(sc) + dekkingsgraadBand(sc, !!sc.aowCompensatie);
         return '<h2 id="staptitel" tabindex="-1">De opbouw van uw verhoging</h2>' +
             '<p class="kaart-intro">Dit heeft de calculator zelf uitgerekend, met uw pensioen ' +
             'in de huidige regeling uit uw brief, een dekkingsgraad van ' +
@@ -7583,6 +7711,7 @@ var InvaarRente = (function () {
             '. Verderop in de calculator wordt deze uitkomst ' +
             'vergeleken met wat er in uw brief staat over de nieuwe regeling.</p>' +
             rapportHtml({ blokken: romp }) +
+            transitieBlok(sc) +
             dekkingsgraadBand(sc, !!sc.aowCompensatie) +
             afdrukGegevens();
     }
