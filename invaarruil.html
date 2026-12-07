@@ -643,7 +643,8 @@ table.data td .uw {
 
 @media (min-width: 56rem) {
   .ruil .ruil-schuif { grid-column: auto; }
-  .ruil #onder-plaatje .rooster { grid-template-columns: 2fr 3fr; }
+  .ruil #onder-plaatje .rooster { grid-template-columns: 1fr 1fr 1fr; }
+  .ruil #onder-plaatje .tijd-schuif-kop { min-height: 3.1em; align-items: flex-end; }
 }
 .ruil #onder-plaatje .rooster { align-items: start; gap: 0.5rem 1.75rem; }
 .ruil .tijd-schuif-kop { min-height: 0; align-items: baseline; }
@@ -706,7 +707,7 @@ table.data td .uw {
         <p class="voet-meta">
       <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0<span class="uit" aria-hidden="true">&#8599;</span><span class="sr-only"> (opent in een nieuw tabblad)</span></a>
       &middot; <a href="mailto:hans@invaarcalculator.nl">Contact<span class="sr-only"> (opent uw e-mailprogramma)</span></a>
-      &middot; <span id="voet-release">Release 0.7.0</span>
+      &middot; <span id="voet-release">Release 0.8.0</span>
     </p>
   </div>
 </footer>
@@ -5533,17 +5534,19 @@ var InvaarRuil = (function () {
             return uit;
         }
         var MU_RUIL = 0;
-        function ruil(gv, sigma, inflatie) {
-            var uit = { krijgt: gv.bijdrage.kapitaal, garantie: reken(gv, MU_RUIL, sigma, 0).tekort, mu: MU_RUIL };
+        function ruil(gv, sigma, inflatie, mu) {
+            var m = mu === undefined ? MU_RUIL : mu;
+            var uit = { krijgt: gv.bijdrage.kapitaal, garantie: reken(gv, m, sigma, 0).tekort, mu: m };
             if (inflatie !== undefined)
-                uit.tegenInflatie = reken(gv, MU_RUIL, sigma, inflatie).netto;
+                uit.tegenInflatie = reken(gv, m, sigma, inflatie).netto;
             return uit;
         }
         function volledig(gv) {
             var schaal = gv.bijdrage.opVolledig / gv.opNa;
             return Object.assign({}, gv, { opNa: gv.bijdrage.opVolledig, npNa: gv.npNa * schaal, begin: 'volledig' });
         }
-        function kansOnder(gv, sigma, T) {
+        function kansOnder(gv, sigma, T, mu) {
+            var m = mu === undefined ? MU_RUIL : mu;
             var Zt = trekkingen(), breed = N_MAX + 1, n = Math.max(1, Math.min(T, gv.n)), paden = 2 * PAREN;
             var tel = new Float64Array(n + 1), R = new Float64Array(n + 1), grens = gv.opNu / gv.opNa;
             for (var p = 0; p < PAREN; p++) {
@@ -5551,7 +5554,7 @@ var InvaarRuil = (function () {
                 for (var teken = 1; teken >= -1; teken -= 2) {
                     var f = 1, loop = 0;
                     for (var j = 1; j <= n; j++) {
-                        R[j] = MU_RUIL + teken * sigma * Zt[basis + j];
+                        R[j] = m + teken * sigma * Zt[basis + j];
                         loop += R[j];
                         if (j > 5)
                             loop -= R[j - 5];
@@ -5577,7 +5580,7 @@ var InvaarRuil = (function () {
 <script>
 (function () {
     'use strict';
-    var VERSIE = '0.7.0';
+    var VERSIE = '0.8.0';
     var K = Rekenkern;
     var Z = InvaarRente.maak(K);
     var Q = InvaarRuil.maak(K, Z);
@@ -5590,8 +5593,9 @@ var InvaarRuil = (function () {
     var JONGSTE_JAAR_PARTNER = PEILJAAR - 18;
     var INFLATIE = { min: 1, max: 4, stap: 0.1, vooraf: 2.5 };
     var SPREIDING = { min: 0, max: 10, stap: 0.2, vooraf: Math.round(Q.SNPS.spreiding * 1000) / 10 };
+    var GEMIDDELD = { min: -1, max: 3, stap: 0.1, vooraf: 0 };
     var v = { scherm: 'hoofd', gm: '', gj: '', g: '', pensioen: '', partner: 'nee',
-        np: '', pm: '', pj: '', pg: '', spreiding: SPREIDING.vooraf, inflatie: INFLATIE.vooraf };
+        np: '', pm: '', pj: '', pg: '', spreiding: SPREIDING.vooraf, inflatie: INFLATIE.vooraf, gemiddeld: GEMIDDELD.vooraf };
     function esc(s) {
         return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
@@ -5640,10 +5644,19 @@ var InvaarRuil = (function () {
             esc(v[veld]) + '"></div>';
     }
     function schommeling(spreiding) { return spreiding / Math.sqrt(5); }
-    function schuifUit(veld) { return veld === 'spreiding' ? pctKaal(schommeling(v.spreiding)) : pctKaal(v[veld]); }
+    function pctTeken(w) { return (w > 0 ? '+' : w < 0 ? '−' : '') + pctKaal(Math.abs(w)); }
+    function schuifUit(veld) {
+        return veld === 'spreiding' ? pctKaal(schommeling(v.spreiding)) : veld === 'gemiddeld' ? pctTeken(v.gemiddeld) : pctKaal(v[veld]);
+    }
+    function gemiddeldZin() {
+        if (v.gemiddeld === 0)
+            return 'Bij deze stand stijgt of daalt uw pensioen gemiddeld niet: het fonds presteert precies zoals nodig.';
+        return 'Bij deze stand ' + (v.gemiddeld > 0 ? 'stijgt' : 'daalt') + ' uw pensioen gemiddeld ' + pctKaal(Math.abs(v.gemiddeld)) +
+            ' per jaar. Of het fonds zo presteert, weet niemand.';
+    }
     function schommelZin(pensioen) {
         if (v.spreiding <= 0)
-            return 'Bij deze stand schommelt uw pensioen niet: er is geen band, en het blijft boven het oude bedrag.';
+            return 'Bij deze stand schommelt uw pensioen niet: er is geen band.';
         var deel = schommeling(v.spreiding) / 100, bedrag = '';
         if (pensioen) {
             var b = pensioen * deel;
@@ -5674,8 +5687,9 @@ var InvaarRuil = (function () {
     function onderPlaatje() {
         return '<div id="onder-plaatje" hidden><div class="rooster">' +
             schuif('in-inflatie', 'inflatie', 'Inflatie per jaar', INFLATIE, 'Zo zou het oude pensioen met inflatie zijn gestegen: de fijne stippellijn in het plaatje.') +
+            schuif('in-gemiddeld', 'gemiddeld', 'Gemiddelde verhoging per jaar', GEMIDDELD, gemiddeldZin()) +
             schuif('in-spreiding', 'spreiding', 'Hoe sterk schommelt het nieuwe pensioen?', SPREIDING, schommelZin(null)) +
-            '</div><p class="noot" id="noot-ruil">Een schatting, geen voorspelling. Gerekend zonder gemiddelde stijging of daling van het nieuwe pensioen.</p></div>';
+            '</div><p class="noot" id="noot-ruil">Een schatting, geen voorspelling. Hoe het fonds gemiddeld gaat presteren, is niet bekend.</p></div>';
     }
     function iso(jaar, maand) { return jaar + '-' + ('0' + maand).slice(-2) + '-15'; }
     function lees() {
@@ -5784,11 +5798,15 @@ var InvaarRuil = (function () {
             laag.map(function (b, i) { return punt(i, b); }).reverse().join(' L') + ' Z';
         var onder = vlakken(T, laag, dak, punt);
         var eindLeeftijd = Math.round(gv.leeftijd + T);
+        var mu = ruil.mu * 100;
+        var gemiddeldDeel = mu === 0 ? 'zonder gemiddelde stijging of daling' : 'met een gemiddelde ' + (mu > 0 ? 'stijging' : 'daling') + ' van ' +
+            pctKaal(Math.abs(mu)) + ' per jaar';
         var titel = sigma <= 0
-            ? 'Uw nieuwe pensioen tot ' + eindLeeftijd + ' jaar, zonder schommeling: het blijft ' + eur(gv.opNa) + ' per jaar.'
-            : 'Uw nieuwe pensioen tot ' + eindLeeftijd + ' jaar, als het in een gewoon jaar ongeveer ' + pctKaal(schommeling(sigma * 100)) + ' omhoog of omlaag gaat' +
-                ': het begint op ' + eur(gv.opNa) + ' per jaar; in 9 van de 10 gevallen ligt het op ' + eindLeeftijd + ' jaar tussen ' + eur(laag[T]) +
-                ' en ' + eur(hoog[T]) + '.';
+            ? 'Uw nieuwe pensioen tot ' + eindLeeftijd + ' jaar, ' + gemiddeldDeel + ' en zonder schommeling: het begint op ' + eur(gv.opNa) +
+                ' per jaar en is op ' + eindLeeftijd + ' jaar ' + eur(midden[T]) + '.'
+            : 'Uw nieuwe pensioen tot ' + eindLeeftijd + ' jaar, ' + gemiddeldDeel + ', als het in een gewoon jaar ongeveer ' +
+                pctKaal(schommeling(sigma * 100)) + ' omhoog of omlaag gaat: het begint op ' + eur(gv.opNa) + ' per jaar; in 9 van de 10 gevallen ligt ' +
+                'het op ' + eindLeeftijd + ' jaar tussen ' + eur(laag[T]) + ' en ' + eur(hoog[T]) + '.';
         titel += ' Het oude, gegarandeerde bedrag is ' + eur(gv.opNu) + '.' +
             (onder.kruising === null ? ' De band blijft boven dat bedrag.'
                 : ' Vanaf ongeveer ' + Math.round(gv.leeftijd + onder.kruising) + ' jaar ligt een deel van de band eronder.');
@@ -5801,7 +5819,8 @@ var InvaarRuil = (function () {
             '<path class="tg-oud" id="pr-oud" d="' + lijn(vlak) + '"/><path class="rp-inflatie" id="pr-inflatie" d="' + lijn(metInflatie) + '"/>' +
             '<path class="tg-nieuw" id="pr-nieuw" d="' + lijn(midden) + '"/>' +
             '<text class="tg-naam rp-naam" id="pr-naam-nieuw" x="' + (L + 5) + '" y="' + (y(midden[0]) - 8).toFixed(1) + '">nieuw</text>' +
-            '<text class="tg-naam rp-naam" id="pr-naam-oud" x="' + (L + 5) + '" y="' + (y(gv.opNu) + 18).toFixed(1) + '">oud, gegarandeerd</text>' +
+            '<text class="tg-naam rp-naam" id="pr-naam-oud" x="' + (L + 5) + '" y="' +
+            (y(gv.opNu) + 18 > asY - 4 ? y(gv.opNu) - 8 : y(gv.opNu) + 18).toFixed(1) + '">oud, gegarandeerd</text>' +
             '<text class="tg-naam rp-naam" id="pr-naam-inflatie" x="' + (L + w - 2) + '" y="' + Math.max(12, y(metInflatie[T]) - 9).toFixed(1) +
             '" text-anchor="end">oud met ' + pctKaal(inflatie * 100) + ' inflatie</text>' +
             '</svg><figcaption class="ruil-legenda"><span class="rl-deel"><span class="rl rl-licht"></span>9 van de 10 uitkomsten</span> ' +
@@ -5809,8 +5828,8 @@ var InvaarRuil = (function () {
     }
     function rond(b) { return b < 50 ? 'minder dan ' + eur(100) : eur(Math.round(b / 100) * 100); }
     function horizon(gv) { return Math.min(gv.n, Math.max(10, Math.round(EINDE_PLAATJE - gv.leeftijd))); }
-    function kansen(gv, sigma) {
-        var T = horizon(gv), p = Q.kansOnder(gv, sigma, T), alle = [];
+    function kansen(gv, sigma, mu) {
+        var T = horizon(gv), p = Q.kansOnder(gv, sigma, T, mu), alle = [];
         for (var a = Math.ceil((gv.leeftijd + 4.5) / 5) * 5; a - gv.leeftijd <= T + 0.5; a += 5) {
             alle.push({ leeftijd: a, kans: p[Math.min(T, Math.round(a - gv.leeftijd))] });
         }
@@ -5830,12 +5849,12 @@ var InvaarRuil = (function () {
                 '</p></div>';
         }
         var gv = Q.volledig(kaal);
-        var sigma = v.spreiding / 100, inflatie = v.inflatie / 100, ruil = Q.ruil(gv, sigma), b = gv.bijdrage;
+        var sigma = v.spreiding / 100, inflatie = v.inflatie / 100, mu = v.gemiddeld / 100, ruil = Q.ruil(gv, sigma, undefined, mu), b = gv.bijdrage;
         var regels = '<li id="regel-pensioen">Uw pensioen gaat van <span id="uit-van">' + esc(eur(gv.opNu)) + '</span> naar <span id="uit-naar">' +
             esc(eur(gv.opNa)) + '</span> per jaar.</li>' +
             '<li id="regel-bijdrage">Daarvan komt <span id="uit-jaar">' + esc(eur(b.jaar)) + '</span> per jaar uit de transitiebijdrage van Shell; ' +
             'omgerekend naar nu <span id="uit-kapitaal">' + esc(rond(b.kapitaal)) + '</span>.</li>';
-        var lijst = kansen(gv, sigma);
+        var lijst = kansen(gv, sigma, mu);
         var allesNul = lijst.every(function (k) { return k.kans < 0.005; });
         var kansZin = 'Kans dat uw pensioen onder ' + esc(eur(gv.opNu)) + ' ligt, zonder de reserve die dalingen dempt: ' + (allesNul
             ? 'vrijwel nul tot uw ' + lijst[lijst.length - 1].leeftijd + 'e.'
@@ -5882,24 +5901,29 @@ var InvaarRuil = (function () {
                 'ligt het nieuwe pensioen daaronder. Het partnerpensioen staat niet in het plaatje.',
             'De lijn met inflatie. De fijne stippellijn laat zien hoe uw oude pensioen zou stijgen als het elk jaar volledig werd ' +
                 'geïndexeerd met de inflatie van de schuif. In de oude regeling is indexatie voorwaardelijk; de lijn is dus geen belofte. ' +
-                'De pagina rekent niet uit of uw nieuwe pensioen de inflatie bijhoudt.',
+                'Of uw nieuwe pensioen de inflatie bijhoudt, hangt af van de gemiddelde verhoging.',
             'De kansen. Onder het plaatje staat voor drie leeftijden hoe groot de kans is dat uw nieuwe ouderdomspensioen op die leeftijd ' +
                 'onder het oude bedrag ligt. “1 op 19” betekent: in 1 van de 19 doorgerekende gevallen. Het gaat om de kans op die ' +
                 'leeftijd, niet om de kans dat het ooit gebeurt; die is groter.',
+            'De schuif voor de gemiddelde verhoging. Hiermee stelt u in hoeveel het nieuwe pensioen gemiddeld per jaar stijgt of daalt: ' +
+                'het gemiddelde jaarresultaat. Vooraf staat de schuif op nul: het fonds presteert gemiddeld precies zoals nodig, en de ' +
+                'middelste lijn loopt vlak. Bij een hogere stand loopt de lijn omhoog en schuift de band mee, en worden de kansen kleiner. In de ' +
+                'eerste jaren na het invaren is de stijging kleiner dan de stand, omdat elk jaarresultaat over vijf jaar wordt verwerkt. ' +
+                'Hoe het fonds gemiddeld gaat presteren, weet niemand; de schuif laat zien wat het verschil uitmaakt, niet wat er gaat gebeuren.',
             'De schuif voor de schommeling. Hiermee stelt u in hoe sterk het nieuwe pensioen van jaar tot jaar beweegt. Het percentage geldt ' +
                 'voor een gewoon jaar: in ongeveer twee van de drie jaren is de verandering kleiner, in één van de drie groter. Helemaal links ' +
                 'beweegt het pensioen niet. Hoe sterk het pensioen van ' + K.CONFIG.shortLabel + ' echt gaat schommelen, is nog niet bekend; ' +
                 'de beginstand is afgeleid van acht jaar resultaten van een ander fonds met een variabel pensioen.',
             'De aannames. De uitkomst hangt af van vier aannames. Eén: de dekkingsgraad van eind juli 2026 en de hele transitiebijdrage. ' +
-                'Twee: het fonds presteert gemiddeld precies zoals nodig, dus het jaarresultaat is gemiddeld nul. Daarom loopt de middelste ' +
-                'lijn vlak. Presteert het fonds gemiddeld beter, dan ligt uw pensioen hoger dan getekend en zijn de kansen kleiner; presteert ' +
-                'het slechter, dan zijn ze groter. Hiervoor is geen schuif. Drie: de reserve die dalingen opvangt is niet meegerekend; met ' +
+                'Twee: het fonds presteert gemiddeld zoals de schuif voor de gemiddelde verhoging zegt; vooraf is dat precies zoals nodig. ' +
+                'Dat is de aanname die de uitkomst het sterkst bepaalt. Drie: de reserve die dalingen opvangt is niet meegerekend; met ' +
                 'die reserve zijn de kansen kleiner dan onder het plaatje staat. Vier: goede en slechte jaren wisselen elkaar willekeurig af. ' +
                 'In werkelijkheid kunnen uitzonderlijk slechte jaren, en slechte jaren achter elkaar, vaker voorkomen.',
             'Zo is gerekend. Het nieuwe pensioen is ' + Q.PADEN.toLocaleString('nl-NL') + ' keer doorgerekend (een Monte Carlo-simulatie). ' +
-                'In elke doorrekening is voor elk jaar een jaarresultaat getrokken uit een normale verdeling rond nul, los van de andere jaren. ' +
+                'In elke doorrekening is voor elk jaar een jaarresultaat getrokken uit een normale verdeling rond de gemiddelde verhoging, los van ' +
+                'de andere jaren. ' +
                 'Het pensioen verandert elk jaar met een vijfde van elk van de laatste vijf jaarresultaten. Daardoor is de spreiding van de ' +
-                'jaarresultaten ruim twee keer het percentage bij de schuif. De band loopt van het 5e tot het 95e percentiel. De trekkingen ' +
+                'jaarresultaten ruim twee keer het percentage bij de schuif voor de schommeling. De band loopt van het 5e tot het 95e percentiel. De trekkingen ' +
                 'liggen vast: dezelfde invoer geeft altijd dezelfde uitkomst. Het pensioen zelf is berekend met de standaardmethode en de ' +
                 'rentetermijnstructuur van DNB van 31 juli 2026.',
             'Wat er niet in zit. Een pensioen met meerdere bedragen (hoog-laag), een tijdelijk ouderdoms- of partnerpensioen, het ' +
@@ -6002,6 +6026,9 @@ var InvaarRuil = (function () {
         var zin = document.getElementById('in-spreiding-hint');
         if (zin)
             zin.textContent = schommelZin(blok.hidden || !bewaard.gv || bewaard.gv.code ? null : bewaard.gv.bijdrage.opVolledig);
+        var zin2 = document.getElementById('in-gemiddeld-hint');
+        if (zin2)
+            zin2.textContent = gemiddeldZin();
     }
     function alleenUitkomst() {
         var oud = document.getElementById('uit');
@@ -6055,7 +6082,7 @@ var InvaarRuil = (function () {
         var el = e.target;
         var sch = el.getAttribute && el.getAttribute('data-schuif');
         if (sch) {
-            var bereik = sch === 'inflatie' ? INFLATIE : SPREIDING;
+            var bereik = sch === 'inflatie' ? INFLATIE : sch === 'gemiddeld' ? GEMIDDELD : SPREIDING;
             var w = Math.round(Number(el.value) * 10) / 10;
             if (!isFinite(w))
                 return;
