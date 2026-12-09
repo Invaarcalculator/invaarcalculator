@@ -707,7 +707,7 @@ table.data td .uw {
         <p class="voet-meta">
       <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0<span class="uit" aria-hidden="true">&#8599;</span><span class="sr-only"> (opent in een nieuw tabblad)</span></a>
       &middot; <a href="mailto:hans@invaarcalculator.nl">Contact<span class="sr-only"> (opent uw e-mailprogramma)</span></a>
-      &middot; <span id="voet-release">Release 0.8.0</span>
+      &middot; <span id="voet-release">Release 0.8.1</span>
     </p>
   </div>
 </footer>
@@ -3469,7 +3469,11 @@ table.data td .uw {
             const a = dob.split('-').map(Number), b = end.split('-').map(Number);
             return (b[0] - a[0]) * 12 + (b[1] - a[1]) - (b[2] < a[2] ? 1 : 0);
         };
-        const age = (dob, end) => { const mo = monthsBetween(dob, end); return `${Math.floor(mo / 12)} jaar en ${mo % 12} maanden`; };
+        const maandenInMaand = (dob, end) => {
+            const a = dob.split('-').map(Number), b = end.split('-').map(Number);
+            return (b[0] - a[0]) * 12 + (b[1] - a[1]);
+        };
+        const age = (dob, end) => { const mo = maandenInMaand(dob, end); return `${Math.floor(mo / 12)} jaar en ${mo % 12} maanden`; };
         const rtsDate = (s) => {
             if (!s)
                 return null;
@@ -5580,7 +5584,7 @@ var InvaarRuil = (function () {
 <script>
 (function () {
     'use strict';
-    var VERSIE = '0.8.0';
+    var VERSIE = '0.8.1';
     var K = Rekenkern;
     var Z = InvaarRente.maak(K);
     var Q = InvaarRuil.maak(K, Z);
@@ -5882,8 +5886,8 @@ var InvaarRuil = (function () {
             'InvaarRuil is voor wie al pensioen van ' + K.CONFIG.shortLabel + ' ontvangt. De pagina berekent wat u bij het invaren krijgt ' +
                 'en schat het risico dat u daarbij overneemt. De pagina geeft geen oordeel.',
             ['Wat u krijgt. Uw nieuwe pensioen is berekend zoals in de ', { vergelijker: 'InvaarVergelijker' },
-                ', bij een dekkingsgraad van ' + pctKaal(Q.DG * 100) + ' (eind juli 2026). De definitieve dekkingsgraad is pas bij het invaren ' +
-                    'bekend; het bedrag kan dus nog veranderen. De hele transitiebijdrage van Shell is meegerekend. Wat daarvan uit die bijdrage ' +
+                ', bij een dekkingsgraad van ' + pctKaal(Q.DG * 100) + ' (eind juli 2026). Voor de definitieve omzetting telt de dekkingsgraad ' +
+                    'op 31 december 2026; het bedrag kan dus nog veranderen. De hele transitiebijdrage van Shell is meegerekend. Wat daarvan uit die bijdrage ' +
                     'komt, is het verschil tussen uw pensioen met en zonder de bijdrage. De rest van de stijging komt uit de buffer van het ' +
                     'fonds, die bij het invaren wordt verdeeld.'],
             'Omgerekend naar nu. Het deel uit de transitiebijdrage staat er ook als één bedrag: wat dat deel over uw hele leven waard is, ' +

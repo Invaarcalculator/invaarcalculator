@@ -820,7 +820,7 @@ table.data.smal td .uw { padding: 0.1rem 0.4rem; margin-right: calc(-0.4rem - 2p
         <p class="voet-meta">
       <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0<span class="uit" aria-hidden="true">&#8599;</span><span class="sr-only"> (opent in een nieuw tabblad)</span></a>
       &middot; <a href="mailto:hans@invaarcalculator.nl">Contact<span class="sr-only"> (opent uw e-mailprogramma)</span></a>
-      &middot; <span id="voet-release">Release 2.0.0</span>
+      &middot; <span id="voet-release">Release 2.0.2</span>
     </p>
   </div>
 </footer>
@@ -3582,7 +3582,11 @@ table.data.smal td .uw { padding: 0.1rem 0.4rem; margin-right: calc(-0.4rem - 2p
             const a = dob.split('-').map(Number), b = end.split('-').map(Number);
             return (b[0] - a[0]) * 12 + (b[1] - a[1]) - (b[2] < a[2] ? 1 : 0);
         };
-        const age = (dob, end) => { const mo = monthsBetween(dob, end); return `${Math.floor(mo / 12)} jaar en ${mo % 12} maanden`; };
+        const maandenInMaand = (dob, end) => {
+            const a = dob.split('-').map(Number), b = end.split('-').map(Number);
+            return (b[0] - a[0]) * 12 + (b[1] - a[1]);
+        };
+        const age = (dob, end) => { const mo = maandenInMaand(dob, end); return `${Math.floor(mo / 12)} jaar en ${mo % 12} maanden`; };
         const rtsDate = (s) => {
             if (!s)
                 return null;

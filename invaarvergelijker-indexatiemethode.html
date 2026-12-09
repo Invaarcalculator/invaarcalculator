@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
-  InvaarVergelijker v2.0.0 (indexatiemethode), onderdeel van Invaarcalculator®
-  Build: 2026-12-06
+  InvaarVergelijker v2.0.2 (indexatiemethode), onderdeel van Invaarcalculator®
+  Build: 2026-12-08
 
   Onafhankelijk rekenhulpmiddel voor SSPF-deelnemers.
   Vergelijkt de eerste berekening van SSPF (de brief van november 2026)
@@ -21,7 +21,7 @@
 <html lang="nl">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-jXd4T9dGvlqQbXNdaOjfcv4Ya7xQXn2/lQ8kZpg7FQQ=' 'sha256-CTn2GbOZT9V4zIHrfpXRE8ex7WiX/u25mDf9VHMbzIE=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-87wxyctBO7Qiv7+Q6xs3AF2bCmIA8WDrSaMWawGxaO4=' 'sha256-+TKeL+G+UanY7DPylxY/umQgjxs0kvknYoiH5kYzVcQ=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>InvaarVergelijker · Indexatiemethode</title>
 <meta name="description" content="Vergelijk zelf de persoonlijke berekening van uw pensioen na het invaren, gerekend met de regel uit de SSPF-brochure: zo’n 70-100% van de verwachte toekomstige indexaties. Rekent volledig in uw eigen browser.">
@@ -651,7 +651,7 @@ h2 + .reeks { margin-top: 1rem; }
       &middot; <a href="mailto:hans@invaarcalculator.nl">Contact<span class="sr-only"> (opent uw e-mailprogramma)</span></a>
       &middot; <a href="#" id="voet-disclaimer">Disclaimer</a>
       &middot; <a href="#" id="voet-privacy">Privacy</a>
-      &middot; <span id="voet-release">Release 2.0.0</span>
+      &middot; <span id="voet-release">Release 2.0.2</span>
     </p>
   </div>
 </footer>
@@ -3413,7 +3413,11 @@ h2 + .reeks { margin-top: 1rem; }
             const a = dob.split('-').map(Number), b = end.split('-').map(Number);
             return (b[0] - a[0]) * 12 + (b[1] - a[1]) - (b[2] < a[2] ? 1 : 0);
         };
-        const age = (dob, end) => { const mo = monthsBetween(dob, end); return `${Math.floor(mo / 12)} jaar en ${mo % 12} maanden`; };
+        const maandenInMaand = (dob, end) => {
+            const a = dob.split('-').map(Number), b = end.split('-').map(Number);
+            return (b[0] - a[0]) * 12 + (b[1] - a[1]);
+        };
+        const age = (dob, end) => { const mo = maandenInMaand(dob, end); return `${Math.floor(mo / 12)} jaar en ${mo % 12} maanden`; };
         const rtsDate = (s) => {
             if (!s)
                 return null;
@@ -5286,7 +5290,7 @@ var InvaarRente = (function () {
         return;
     }
     var METHODE = 'sspf';
-    var VERSIE = '2.0.0';
+    var VERSIE = '2.0.2';
     var IS_INDEXATIEMETHODE = METHODE === 'sspf';
     var DG_MAX = Math.max.apply(null, K.CONFIG.dekkingsgraden);
     var DG_MAX_TEKST = (DG_MAX * 100).toLocaleString('nl-NL', { maximumFractionDigits: 1 }) + '%';
@@ -7638,8 +7642,8 @@ var InvaarRente = (function () {
             noot = 'De transitiebijdrage van Shell is in totaal ' + mln(t.totaalMln) + '. Volgens het jaarverslag ' +
                 'was daarvan ' + mln(t.reedsOntvangenMln) + ' al ontvangen; dat bedrag zit in de dekkingsgraad en ' +
                 'dus in de berekening hierboven. Deze tabel laat zien wat de overige ' + mln(t.nogTeOntvangenMln) +
-                ' toevoegt als verder alles gelijk blijft. Het is geen voorspelling: de definitieve dekkingsgraad ' +
-                'van 2027 zal anders zijn, en daarin zit de hele bijdrage al.';
+                ' toevoegt als verder alles gelijk blijft. Het is geen voorspelling: voor de definitieve omzetting ' +
+                'telt de dekkingsgraad op 31 december 2026, en daarin zit de hele bijdrage al.';
         }
         else if (metReeds) {
             noot = 'De transitiebijdrage van Shell is in totaal ' + mln(t.totaalMln) + '. Die zit in de ' +
@@ -8246,7 +8250,7 @@ var InvaarRente = (function () {
         if (!dob)
             return null;
         var g = dob.split('-').map(Number), d = K.CONFIG.invaardatum.split('-').map(Number);
-        var maanden = (d[0] - g[0]) * 12 + (d[1] - g[1]) - (d[2] < g[2] ? 1 : 0);
+        var maanden = (d[0] - g[0]) * 12 + (d[1] - g[1]);
         if (!(maanden >= 0))
             return null;
         var rest = maanden % 12;
