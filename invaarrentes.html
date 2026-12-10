@@ -820,7 +820,7 @@ table.data.smal td .uw { padding: 0.1rem 0.4rem; margin-right: calc(-0.4rem - 2p
         <p class="voet-meta">
       <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0<span class="uit" aria-hidden="true">&#8599;</span><span class="sr-only"> (opent in een nieuw tabblad)</span></a>
       &middot; <a href="mailto:hans@invaarcalculator.nl">Contact<span class="sr-only"> (opent uw e-mailprogramma)</span></a>
-      &middot; <span id="voet-release">Release 2.0.2</span>
+      &middot; <span id="voet-release">Release 2.1.0</span>
     </p>
   </div>
 </footer>
@@ -2431,6 +2431,7 @@ table.data.smal td .uw { padding: 0.1rem 0.4rem; margin-right: calc(-0.4rem - 2p
     })();
     (function () {
         const renteVoorLeeftijdV4 = __REG__.renteVoorLeeftijdV4;
+        const AOWC_INGANGSLEEFTIJD_V4 = __REG__.AOWC_INGANGSLEEFTIJD_V4;
         const nettoNaarBrutoJaarV353 = __REG__.nettoNaarBrutoJaarV353;
         const classificeerKnipLegacyV353 = __REG__.classificeerKnipLegacyV353;
         const deelnemerVoorRekenmotorLegacyV353 = __REG__.deelnemerVoorRekenmotorLegacyV353;
@@ -2561,6 +2562,13 @@ table.data.smal td .uw { padding: 0.1rem 0.4rem; margin-right: calc(-0.4rem - 2p
             if (aowDeel !== null && aowDeel !== undefined &&
                 !(Number.isFinite(aowDeel) && aowDeel >= 0 && aowDeel < 1))
                 f('partner.aowDeel', 'ONGELDIG_AOWDEEL_PARTNER');
+            const aowDeelOp = invoer.pensioen?.aowDeel;
+            if (aowDeelOp !== null && aowDeelOp !== undefined) {
+                if (!(Number.isFinite(aowDeelOp) && aowDeelOp >= 0 && aowDeelOp < 1) || (aowDeelOp > 0 && invoer.route === 'netto'))
+                    f('pensioen.aowDeel', 'ONGELDIG_AOWDEEL_PENSIOEN');
+                else if (aowDeelOp > 0 && invoer.aowCompensatie)
+                    f('pensioen.aowDeel', 'AOWDEEL_PENSIOEN_MET_APARTE_BRIEF');
+            }
             const aowIngang = invoer.aowCompensatie?.ingangsdatum;
             if (aowIngang !== null && aowIngang !== undefined && !geldigeKalenderdatumV4(aowIngang))
                 f('aowCompensatie.ingangsdatum', 'ONGELDIGE_AOW_INGANGSDATUM');
@@ -2608,6 +2616,10 @@ table.data.smal td .uw { padding: 0.1rem 0.4rem; margin-right: calc(-0.4rem - 2p
             const peildatum = config.invaardatum;
             const dob = invoer.deelnemer.geboortedatum;
             const x0 = leeftijdLegacyV353(dob, peildatum);
+            const aowDeelPensioen = typeof invoer.pensioen?.aowDeel === 'number' && invoer.pensioen.aowDeel > 0
+                ? invoer.pensioen.aowDeel : 0;
+            if (aowDeelPensioen > 0 && x0 < AOWC_INGANGSLEEFTIJD_V4)
+                return { ok: false, fouten: [{ veld: 'pensioen.aowDeel', code: 'AOWDEEL_PENSIOEN_VOOR_65' }] };
             const partner = invoer.partner ?? null;
             const pdobWaardering = partner
                 ? waarderingsPartnerDatumV4(dob, invoer.deelnemer.geslacht, partner.geboortedatum ?? null, config)
@@ -2669,6 +2681,7 @@ table.data.smal td .uw { padding: 0.1rem 0.4rem; margin-right: calc(-0.4rem - 2p
                     ? { y0_aowc: invoer.aowCompensatie.partnerBrutoJaar } : {}),
                 ...(partner && typeof partner.aowDeel === 'number' && partner.aowDeel > 0
                     ? { aowDeelPartner: partner.aowDeel } : {}),
+                ...(aowDeelPensioen > 0 ? { aowDeelPensioen } : {}),
                 ...(invoer.aowCompensatie && typeof invoer.aowCompensatie.ingangsdatum === 'string'
                     ? { x_aowc_ingang: invoer.aowCompensatie.ingangsdatum <= peildatum
                             ? x0 : Math.max(x0, grensLeeftijdV4(dob, invoer.aowCompensatie.ingangsdatum)),
@@ -3072,7 +3085,7 @@ table.data.smal td .uw { padding: 0.1rem 0.4rem; margin-right: calc(-0.4rem - 2p
                 if (!(capital > 0) || !finite(capital, ppk))
                     return { ok: false, code: 'INVALID_CALCULATION' };
                 let ratio = ppk / capital;
-                const ratioOP = indexatieUitkomst ? 1 + indexatieUitkomst.al * indexatieUitkomst.vo
+                let ratioOP = indexatieUitkomst ? 1 + indexatieUitkomst.al * indexatieUitkomst.vo
                     : m1.KV_OP > 0 ? projected.ppk_OP / m1.KV_OP : ratio;
                 let ratioNP = indexatieUitkomst ? (m1.KV_NP > 0 ? 1 + indexatieUitkomst.al * indexatieUitkomst.vn : ratioOP)
                     : m1.KV_NP > 0 ? projected.ppk_NP / m1.KV_NP : ratioOP;
@@ -3135,7 +3148,47 @@ table.data.smal td .uw { padding: 0.1rem 0.4rem; margin-right: calc(-0.4rem - 2p
                     aowDeelPartner = { deel: aDeel, basis, indexatie: ieq, extraIndexatie: i.extraIndexatieAow, verhoging: u, extraKapitaal,
                         ...(uitgesteld ? { uitstel, ingangsleeftijdPartner: xIng } : {}) };
                 }
-                const lagen = verdeelOverLagenV4(i, p, m1.KV_OP, ratioOP, indexatieUitkomst ? indexatieUitkomst.iv : null);
+                const ratioOPGewoon = ratioOP;
+                const aDeelOp = Number(i.deelnemer.aowDeelPensioen ?? 0);
+                let aowDeelPensioen = null;
+                const profOp = i.deelnemer.profiel;
+                if (aDeelOp > 0 && aDeelOp < 1 && m1.KV_OP > 0) {
+                    const opInPerioden = !!profOp && profOp.length >= 2 && !profOp.every(t => t.bedrag === profOp[0].bedrag);
+                    let wOp = aDeelOp;
+                    if (opInPerioden) {
+                        const y0 = profOp[0].bedrag;
+                        const v1 = p.m1({ ...i.deelnemer, pen: 1, profiel: [{ bedrag: 1 }], hooglaagActief: false, pen_laag: null }, i.m1, { spreidingN: i.m2.spreidingN }).KV_OP;
+                        wOp = aDeelOp * y0 * v1 / m1.KV_OP;
+                        if (!(finite(wOp) && wOp > 0 && wOp < 1) || profOp.some(t => !(t.bedrag > aDeelOp * y0)))
+                            return { ok: false, code: 'INVALID_CALCULATION' };
+                    }
+                    const kvop = (pi) => p.m1(i.deelnemer, { ...i.m1, pi }, { spreidingN: i.m2.spreidingN }).KV_OP;
+                    const k0 = kvop(0), vf = (x) => kvop(x) / k0 - 1, basis = ratioOP - 1;
+                    let lo = -0.05, hi = 0.15;
+                    for (let n = 0; n < 48; n++) {
+                        const mid = (lo + hi) / 2;
+                        if (vf(mid) < basis)
+                            lo = mid;
+                        else
+                            hi = mid;
+                    }
+                    const ieq = (lo + hi) / 2;
+                    const u = vf(ieq + i.extraIndexatieAow);
+                    if (!finite(ieq, u))
+                        return { ok: false, code: 'INVALID_CALCULATION' };
+                    const extraKapitaal = m1.KV_OP * wOp * (u - basis);
+                    ppk += extraKapitaal;
+                    ratio = ppk / capital;
+                    ratioOP = (1 - wOp) * ratioOP + wOp * (1 + u);
+                    aowDeelPensioen = { deel: aDeelOp, basis, indexatie: ieq, extraIndexatie: i.extraIndexatieAow, verhoging: u, extraKapitaal };
+                }
+                const lagenGewoon = verdeelOverLagenV4(i, p, m1.KV_OP, ratioOPGewoon, indexatieUitkomst ? indexatieUitkomst.iv : null);
+                const aowBij = (k) => aowDeelPensioen && profOp
+                    ? aDeelOp * profOp[0].bedrag / profOp[k].bedrag * (1 + aowDeelPensioen.verhoging - ratioOPGewoon) : 0;
+                const lagen = lagenGewoon && aowDeelPensioen
+                    ? { ...lagenGewoon, perPeriode: lagenGewoon.perPeriode.map((g, k) => g + aowBij(k)) } : lagenGewoon;
+                if (lagen && !finite(...lagen.perPeriode))
+                    return { ok: false, code: 'INVALID_CALCULATION' };
                 const lagenNp = verdeelPartnerOverLagenV4(i, p, m1.KV_NP, ratioNPGewoon, indexatieUitkomst ? indexatieUitkomst.iv : null);
                 const npPerPeriode = lagenNp
                     ? lagenNp.perPeriode.map((g, k) => {
@@ -3164,7 +3217,7 @@ table.data.smal td .uw { padding: 0.1rem 0.4rem; margin-right: calc(-0.4rem - 2p
                             return { ...l, uitkering: naUitstel(l.verhouding, l.kapitaalwaarde / l.bedrag, uitstel.h) };
                         });
                         uitkeringPer = prof.map((t, k) => t.bedrag > 0
-                            ? lagenUit.reduce((a, l) => a + (l.vanPeriode <= k && k < l.totPeriode ? l.bedrag * l.uitkering : 0), 0) / t.bedrag : 1);
+                            ? lagenUit.reduce((a, l) => a + (l.vanPeriode <= k && k < l.totPeriode ? l.bedrag * l.uitkering : 0), 0) / t.bedrag + aowBij(k) : 1);
                         if (!finite(...uitkeringPer))
                             return { ok: false, code: 'INVALID_CALCULATION' };
                         uitkeringOP = uitkeringPer[0];
@@ -3238,7 +3291,7 @@ table.data.smal td .uw { padding: 0.1rem 0.4rem; margin-right: calc(-0.4rem - 2p
                         ...(uitkeringAow !== undefined ? { uitkeringAow } : {}),
                         uitkeringNP: ratioNP * fU, ...(lagenNp && npPerPeriode ? { uitkeringNPPerPeriode: npPerPeriode.map(x => x * fU) } : {}),
                         uitkeringsFactor: fU,
-                        ...(lagenNp && npPerPeriode ? { verhoudingNPPerPeriode: npPerPeriode, lagenNP: lagenNp.lagen } : {}), aowDeelPartner, ouderdomspensioen,
+                        ...(lagenNp && npPerPeriode ? { verhoudingNPPerPeriode: npPerPeriode, lagenNP: lagenNp.lagen } : {}), aowDeelPartner, aowDeelPensioen, ouderdomspensioen,
                         aowCompensatie: aowBedragen, ...(aowPartnerBedragen ? { aowCompensatiePartner: aowPartnerBedragen } : {}), totaal: total, m1, m2: baseM2, m2Scenario: projected, indexatieUitkomst, aowUitkomst: aow } };
             }
             catch {
@@ -3715,7 +3768,9 @@ table.data.smal td .uw { padding: 0.1rem 0.4rem; margin-right: calc(-0.4rem - 2p
             const pp = h.pensioenkapitaalNaInvaren, kv = h.kapitaalwaarde;
             const pa = h.aowDeelPartner ?? null, extraPA = pa ? pa.extraKapitaal : 0;
             const paHint = pa ? `onvoorwaardelijk, over ${pct(pa.deel, 1)} van uw partnerpensioen: ${pct(pa.indexatie, 2)} + ${pct(pa.extraIndexatie)} = ${pct(pa.indexatie + pa.extraIndexatie, 2)} per jaar` : '';
-            const buff = pp - kv - extraPA;
+            const po = h.aowDeelPensioen ?? null, extraPO = po ? po.extraKapitaal : 0;
+            const poHint = po ? `onvoorwaardelijk, over ${pct(po.deel, 1)} van uw pensioen: ${pct(po.indexatie, 2)} + ${pct(po.extraIndexatie)} = ${pct(po.indexatie + po.extraIndexatie, 2)} per jaar` : '';
+            const buff = pp - kv - extraPA - extraPO;
             const one = (v) => [eur(v)];
             const cap = (label, value, hint, total = false) => { kapitalen.push({ label, values: one(value), hint, total }); };
             const extra = (label, value) => { kapitalen.push({ label, values: one(value), sub: true }); };
@@ -3748,6 +3803,8 @@ table.data.smal td .uw { padding: 0.1rem 0.4rem; margin-right: calc(-0.4rem - 2p
                     extra('waarvan voor partnerpensioen', h.m2Scenario.ppk_NP - npKV);
                 }
             }
+            if (po)
+                cap('Bij: extra verhoging AOW-deel pensioen', extraPO, poHint);
             if (pa)
                 cap('Bij: extra verhoging AOW-deel partnerpensioen', extraPA, paHint);
             cap('Kapitaalwaarde na invaren', pp, undefined, true);
@@ -3783,6 +3840,8 @@ table.data.smal td .uw { padding: 0.1rem 0.4rem; margin-right: calc(-0.4rem - 2p
                     aowRow('waarvan voor ouderdomspensioen', eur(opBuffer), '', '');
                     aowRow('waarvan voor partnerpensioen', eur(npBuffer), '', '');
                 }
+                if (po)
+                    aowRow('Bij: extra verhoging AOW-deel pensioen', eur(extraPO), null, eur(extraPO), poHint);
                 if (pa)
                     aowRow('Bij: extra verhoging AOW-deel partnerpensioen', eur(extraPA), null, eur(extraPA), paHint);
                 aowRow('Kapitaalwaarde na invaren', eur(pp), eur(aow.ppk), eur(pp + aow.ppk), undefined, true);
@@ -4238,6 +4297,7 @@ table.data.smal td .uw { padding: 0.1rem 0.4rem; margin-right: calc(-0.4rem - 2p
                                 m1: hoofd.m1, m2: hoofd.m2, m2Scenario: hoofd.m2Scenario,
                                 indexatieUitkomst: hoofd.indexatieUitkomst, aowUitkomst: hoofd.aowUitkomst,
                                 aowDeelPartner: hoofd.aowDeelPartner,
+                                aowDeelPensioen: hoofd.aowDeelPensioen,
                                 ...(hoofd.lagenOP ? { lagenOP: hoofd.lagenOP } : {}),
                                 ...(hoofd.lagenNP ? { lagenNP: hoofd.lagenNP } : {}),
                             },
