@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  InvaarVergelijker v2.1.1 (standaardmethode), onderdeel van Invaarcalculator®
+  InvaarVergelijker v2.1.2 (standaardmethode), onderdeel van Invaarcalculator®
   Build: 2026-12-10
 
   Onafhankelijk rekenhulpmiddel voor SSPF-deelnemers.
@@ -21,7 +21,7 @@
 <html lang="nl">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-lrzEpsd472oHBta/cMVd3vbnOgmWtThdGsElmZSiht4=' 'sha256-ZgbsBKa3ur+Y+Th1wnH1pVJWiXgup+3GoZezIED4i9I=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-lrzEpsd472oHBta/cMVd3vbnOgmWtThdGsElmZSiht4=' 'sha256-EGh2yfJn8/3ADV5PdX7Ihre0Xw/04S4moLM5vVJhMSE=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>InvaarVergelijker</title>
 <meta name="description" content="Vergelijk zelf de persoonlijke berekening van uw pensioen na het invaren en leg uw eigen uitkomst naast wat uw pensioenfonds u schreef. Rekent volledig in uw eigen browser.">
@@ -651,7 +651,7 @@ h2 + .reeks { margin-top: 1rem; }
       &middot; <a href="mailto:hans@invaarcalculator.nl">Contact<span class="sr-only"> (opent uw e-mailprogramma)</span></a>
       &middot; <a href="#" id="voet-disclaimer">Disclaimer</a>
       &middot; <a href="#" id="voet-privacy">Privacy</a>
-      &middot; <span id="voet-release">Release 2.1.1</span>
+      &middot; <span id="voet-release">Release 2.1.2</span>
     </p>
   </div>
 </footer>
@@ -5350,7 +5350,7 @@ var InvaarRente = (function () {
         return;
     }
     var METHODE = 'standaard';
-    var VERSIE = '2.1.1';
+    var VERSIE = '2.1.2';
     var IS_INDEXATIEMETHODE = METHODE === 'sspf';
     var DG_MAX = Math.max.apply(null, K.CONFIG.dekkingsgraden);
     var DG_MAX_TEKST = (DG_MAX * 100).toLocaleString('nl-NL', { maximumFractionDigits: 1 }) + '%';
