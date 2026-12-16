@@ -1,0 +1,46 @@
+# robots.txt voor invaarcalculator.nl
+# Bijgewerkt: 2026-12-16
+#
+# Doel: de calculators en artikelen (ook de pdf's) niet laten gebruiken
+# voor het trainen van AI-modellen. Gewone zoekmachines (Google, Bing)
+# en AI-zoekfuncties blijven toegestaan, zodat de site vindbaar blijft.
+#
+# Let op: robots.txt is een verzoek, geen blokkade. Nette crawlers
+# houden zich eraan; kwaadwillende scrapers niet.
+# Controleer deze lijst af en toe: namen van crawlers veranderen.
+
+# OpenAI: trainingscrawler (OAI-SearchBot voor zoeken blijft toegestaan)
+User-agent: GPTBot
+Disallow: /
+
+# Anthropic: trainingscrawler (Claude-SearchBot en Claude-User blijven toegestaan)
+User-agent: ClaudeBot
+Disallow: /
+
+# Google: gebruik voor training van Gemini (heeft geen invloed op Google Zoeken)
+User-agent: Google-Extended
+Disallow: /
+
+# Apple: gebruik voor training van Apple Intelligence (Applebot voor Siri/Spotlight blijft toegestaan)
+User-agent: Applebot-Extended
+Disallow: /
+
+# Common Crawl: open webarchief dat veel AI-trainingssets voedt
+User-agent: CCBot
+Disallow: /
+
+# Meta: trainingscrawler
+User-agent: Meta-ExternalAgent
+Disallow: /
+
+# Amazon: o.a. training van Amazon-AI-modellen (Amzn-SearchBot blijft toegestaan)
+User-agent: Amazonbot
+Disallow: /
+
+# ByteDance: trainingscrawler (houdt zich volgens berichten vaak niet aan robots.txt)
+User-agent: Bytespider
+Disallow: /
+
+# Alle andere crawlers, waaronder zoekmachines: welkom
+User-agent: *
+Allow: /
