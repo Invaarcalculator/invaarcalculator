@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  InvaarVergelijker v2.1.2 (standaardmethode), onderdeel van Invaarcalculator®
+  InvaarVergelijker v2.1.4 (standaardmethode), onderdeel van Invaarcalculator®
   Build: 2026-12-10
 
   Onafhankelijk rekenhulpmiddel voor SSPF-deelnemers.
@@ -21,7 +21,7 @@
 <html lang="nl">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-lrzEpsd472oHBta/cMVd3vbnOgmWtThdGsElmZSiht4=' 'sha256-EGh2yfJn8/3ADV5PdX7Ihre0Xw/04S4moLM5vVJhMSE=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-3DdGvsNJ7AXLhxHleFgKWlM9GHhfbBJ9tjIpQAP3Djc=' 'sha256-LTDSabMLjz5BSJg5zfHKAZTMraN6ON5SZZhkxe5Kqho=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>InvaarVergelijker</title>
 <meta name="description" content="Vergelijk zelf de persoonlijke berekening van uw pensioen na het invaren en leg uw eigen uitkomst naast wat uw pensioenfonds u schreef. Rekent volledig in uw eigen browser.">
@@ -651,7 +651,7 @@ h2 + .reeks { margin-top: 1rem; }
       &middot; <a href="mailto:hans@invaarcalculator.nl">Contact<span class="sr-only"> (opent uw e-mailprogramma)</span></a>
       &middot; <a href="#" id="voet-disclaimer">Disclaimer</a>
       &middot; <a href="#" id="voet-privacy">Privacy</a>
-      &middot; <span id="voet-release">Release 2.1.2</span>
+      &middot; <span id="voet-release">Release 2.1.4</span>
     </p>
   </div>
 </footer>
@@ -3069,6 +3069,8 @@ h2 + .reeks { margin-top: 1rem; }
                     if (lagen && uitkeringPer)
                         uitkeringOP = uitkeringPer[0];
                 }
+                if (aowDeelPensioen)
+                    aowDeelPensioen = { ...aowDeelPensioen, uitkering: (uitstel && !lagen ? naUitstel(1 + aowDeelPensioen.verhoging, uitstel.K, uitstel.h) : 1 + aowDeelPensioen.verhoging) * fU };
                 const ratioEerste = uitkeringPer ? uitkeringPer[0] : lagen ? lagen.perPeriode[0] : uitkeringOP;
                 const orig = i.deelnemer.pen;
                 const now = i.route === 'netto'
@@ -3737,6 +3739,13 @@ h2 + .reeks { margin-top: 1rem; }
             }
             else
                 annual('Ouderdomspensioen', Math.round(c.brutoJaar), Math.round(c.brutoJaar * ratioOP), undefined, false, opNum(0, c.brutoJaar));
+            if (po && finite(po.uitkering)) {
+                const eersteOp = !oudeWeg && prof && prof.length >= 2 ? prof[0].bedrag : c.brutoJaar;
+                const nuDeel = po.deel * eersteOp, naDeel = nuDeel * po.uitkering;
+                if (finite(nuDeel) && finite(naDeel) && nuDeel > 0)
+                    pensionRows.push({ label: 'waarvan AOW-compensatie niet verzekerde jaren',
+                        values: [eur(Math.round(nuDeel)), eur(Math.round(naDeel)), signedPct(naDeel / nuDeel - 1)], sub: true });
+            }
             const profP = c.profielPartner ?? null;
             if (isPartner && profP && profP.length >= 2) {
                 profP.forEach((t, k) => {
@@ -3751,6 +3760,15 @@ h2 + .reeks { margin-top: 1rem; }
             }
             else if (isPartner && c.brutoPartnerJaar !== null)
                 annual('Partnerpensioen', Math.round(c.brutoPartnerJaar), Math.round(c.brutoPartnerJaar * ratioNP), 'na uw overlijden, voor uw partner', false, npNum(0, c.brutoPartnerJaar));
+            if (isPartner && pa && c.brutoPartnerJaar !== null) {
+                const eersteNp = profP && profP.length >= 2 ? profP[0].bedrag : c.brutoPartnerJaar;
+                const fU = finite(h.uitkeringNP) && finite(h.verhoudingNP) && h.verhoudingNP > 0
+                    ? h.uitkeringNP / h.verhoudingNP : 1;
+                const nuDeel = pa.deel * eersteNp, naDeel = nuDeel * (1 + pa.verhoging) * fU;
+                if (finite(nuDeel) && finite(naDeel) && nuDeel > 0)
+                    pensionRows.push({ label: 'waarvan AOW-compensatie niet verzekerde jaren',
+                        values: [eur(Math.round(nuDeel)), eur(Math.round(naDeel)), signedPct(naDeel / nuDeel - 1)], sub: true });
+            }
             const aowUit = finite(h.uitkeringAow) ? h.uitkeringAow : (aow ? 1 + aow.up : 1);
             if (aowUsed) {
                 rijIn(aowRows, 'AOW-compensatiepensioen', Math.round(aow.pen), Math.round(aow.pen * aowUit), undefined, false, { soort: 'aowCompensatie', index: 0, nu: aow.pen, na: aow.pen * aowUit });
@@ -5350,7 +5368,7 @@ var InvaarRente = (function () {
         return;
     }
     var METHODE = 'standaard';
-    var VERSIE = '2.1.2';
+    var VERSIE = '2.1.4';
     var IS_INDEXATIEMETHODE = METHODE === 'sspf';
     var DG_MAX = Math.max.apply(null, K.CONFIG.dekkingsgraden);
     var DG_MAX_TEKST = (DG_MAX * 100).toLocaleString('nl-NL', { maximumFractionDigits: 1 }) + '%';

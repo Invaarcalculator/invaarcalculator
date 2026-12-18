@@ -3127,6 +3127,8 @@ table.data td .uw {
                     if (lagen && uitkeringPer)
                         uitkeringOP = uitkeringPer[0];
                 }
+                if (aowDeelPensioen)
+                    aowDeelPensioen = { ...aowDeelPensioen, uitkering: (uitstel && !lagen ? naUitstel(1 + aowDeelPensioen.verhoging, uitstel.K, uitstel.h) : 1 + aowDeelPensioen.verhoging) * fU };
                 const ratioEerste = uitkeringPer ? uitkeringPer[0] : lagen ? lagen.perPeriode[0] : uitkeringOP;
                 const orig = i.deelnemer.pen;
                 const now = i.route === 'netto'
@@ -3795,6 +3797,13 @@ table.data td .uw {
             }
             else
                 annual('Ouderdomspensioen', Math.round(c.brutoJaar), Math.round(c.brutoJaar * ratioOP), undefined, false, opNum(0, c.brutoJaar));
+            if (po && finite(po.uitkering)) {
+                const eersteOp = !oudeWeg && prof && prof.length >= 2 ? prof[0].bedrag : c.brutoJaar;
+                const nuDeel = po.deel * eersteOp, naDeel = nuDeel * po.uitkering;
+                if (finite(nuDeel) && finite(naDeel) && nuDeel > 0)
+                    pensionRows.push({ label: 'waarvan AOW-compensatie niet verzekerde jaren',
+                        values: [eur(Math.round(nuDeel)), eur(Math.round(naDeel)), signedPct(naDeel / nuDeel - 1)], sub: true });
+            }
             const profP = c.profielPartner ?? null;
             if (isPartner && profP && profP.length >= 2) {
                 profP.forEach((t, k) => {
@@ -3809,6 +3818,15 @@ table.data td .uw {
             }
             else if (isPartner && c.brutoPartnerJaar !== null)
                 annual('Partnerpensioen', Math.round(c.brutoPartnerJaar), Math.round(c.brutoPartnerJaar * ratioNP), 'na uw overlijden, voor uw partner', false, npNum(0, c.brutoPartnerJaar));
+            if (isPartner && pa && c.brutoPartnerJaar !== null) {
+                const eersteNp = profP && profP.length >= 2 ? profP[0].bedrag : c.brutoPartnerJaar;
+                const fU = finite(h.uitkeringNP) && finite(h.verhoudingNP) && h.verhoudingNP > 0
+                    ? h.uitkeringNP / h.verhoudingNP : 1;
+                const nuDeel = pa.deel * eersteNp, naDeel = nuDeel * (1 + pa.verhoging) * fU;
+                if (finite(nuDeel) && finite(naDeel) && nuDeel > 0)
+                    pensionRows.push({ label: 'waarvan AOW-compensatie niet verzekerde jaren',
+                        values: [eur(Math.round(nuDeel)), eur(Math.round(naDeel)), signedPct(naDeel / nuDeel - 1)], sub: true });
+            }
             const aowUit = finite(h.uitkeringAow) ? h.uitkeringAow : (aow ? 1 + aow.up : 1);
             if (aowUsed) {
                 rijIn(aowRows, 'AOW-compensatiepensioen', Math.round(aow.pen), Math.round(aow.pen * aowUit), undefined, false, { soort: 'aowCompensatie', index: 0, nu: aow.pen, na: aow.pen * aowUit });
