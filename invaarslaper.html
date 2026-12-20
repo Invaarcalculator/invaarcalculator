@@ -687,7 +687,7 @@ table.data td .uw {
         <p class="voet-meta">
       <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0<span class="uit" aria-hidden="true">&#8599;</span><span class="sr-only"> (opent in een nieuw tabblad)</span></a>
       &middot; <a href="mailto:hans@invaarcalculator.nl">Contact<span class="sr-only"> (opent uw e-mailprogramma)</span></a>
-      &middot; <span id="voet-release">Release 0.1.3</span>
+      &middot; <span id="voet-release">Release 0.1.4</span>
     </p>
   </div>
 </footer>
@@ -5656,7 +5656,7 @@ var InvaarSlaper = (function () {
 <script>
 (function () {
     'use strict';
-    var VERSIE = '0.1.3';
+    var VERSIE = '0.1.4';
     var K = Rekenkern;
     var Z = InvaarRente.maak(K);
     var Q = InvaarSlaper.maak(K, Z);
@@ -5733,9 +5733,9 @@ var InvaarSlaper = (function () {
         var h = '<div class="rooster">' +
             maandJaar('in-g', 'Geboren', 'gm', 'gj', OUDSTE_JAAR, JONGSTE_JAAR) +
             knoppen('in-geslacht', 'g', 'Geslacht', [['M', 'Man'], ['V', 'Vrouw']]) + LEEG +
-            bedragVak('in-pensioen', 'pensioen', 'Pensioen in de huidige regeling', 'Het bedrag dat u heeft opgebouwd, zonder koopkracht. In de bijlage achter de brief staat twee keer de kop \u2018Uw pensioen ' +
-                'als we geen rekening houden met koopkracht\u2019. Neem het bedrag onder de tweede, bij de huidige pensioenregeling. Niet het ' +
-                'bedrag bovenaan de tweede bladzijde van de brief: dat is met koopkracht.') +
+            bedragVak('in-pensioen', 'pensioen', 'Pensioen in de huidige regeling', 'Het bedrag dat u heeft opgebouwd, zonder koopkracht. In de bijlage, bij de huidige pensioenregeling, onder de kop ' +
+                '\u2018Uw pensioen als we geen rekening houden met koopkracht\u2019. Er staat bij: \u2018dan is dit uw opgebouwde en verwachte ' +
+                'pensioen in de huidige regeling\u2019. Niet het bedrag bovenaan de tweede bladzijde van de brief: dat is met koopkracht.') +
             bedragVak('in-aowc', 'aowc', 'AOW-compensatie', 'Niet de uitleg op de eerste bladzijde, maar verderop onder de kop \u2018U heeft een AOW-compensatie\u2019: \u2018recht op ' +
                 'AOW-compensatie van \u20ac \u2026 bruto per jaar\u2019. Staat die kop niet in uw brief, laat het veld dan leeg.') +
             knoppen('in-partner', 'partner', 'Partnerpensioen in uw brief', [['ja', 'Ja'], ['nee', 'Nee']]) + LEEG;
