@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  InvaarVergelijker v2.1.4 (indexatiemethode), onderdeel van Invaarcalculator®
+  InvaarVergelijker v2.1.5 (indexatiemethode), onderdeel van Invaarcalculator®
   Build: 2026-12-10
 
   Onafhankelijk rekenhulpmiddel voor SSPF-deelnemers.
@@ -21,7 +21,7 @@
 <html lang="nl">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-3DdGvsNJ7AXLhxHleFgKWlM9GHhfbBJ9tjIpQAP3Djc=' 'sha256-WPRyBjN4AJi22owl5nTPbbUF9J9ANVNaQlQe1Lp2AHE=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-3DdGvsNJ7AXLhxHleFgKWlM9GHhfbBJ9tjIpQAP3Djc=' 'sha256-ti+JrxTrESsgHidjVhMG0CeottP22DpNvVQnaCL1pYg=' https://gc.zgo.at; style-src 'unsafe-inline'; connect-src https://invaarcalculator.goatcounter.com/count; img-src https://invaarcalculator.goatcounter.com/count; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>InvaarVergelijker · Indexatiemethode</title>
 <meta name="description" content="Vergelijk zelf de persoonlijke berekening van uw pensioen na het invaren, gerekend met de regel uit de SSPF-brochure: zo’n 70-100% van de verwachte toekomstige indexaties. Rekent volledig in uw eigen browser.">
@@ -651,7 +651,7 @@ h2 + .reeks { margin-top: 1rem; }
       &middot; <a href="mailto:hans@invaarcalculator.nl">Contact<span class="sr-only"> (opent uw e-mailprogramma)</span></a>
       &middot; <a href="#" id="voet-disclaimer">Disclaimer</a>
       &middot; <a href="#" id="voet-privacy">Privacy</a>
-      &middot; <span id="voet-release">Release 2.1.4</span>
+      &middot; <span id="voet-release">Release 2.1.5</span>
     </p>
   </div>
 </footer>
@@ -5368,7 +5368,7 @@ var InvaarRente = (function () {
         return;
     }
     var METHODE = 'sspf';
-    var VERSIE = '2.1.4';
+    var VERSIE = '2.1.5';
     var IS_INDEXATIEMETHODE = METHODE === 'sspf';
     var DG_MAX = Math.max.apply(null, K.CONFIG.dekkingsgraden);
     var DG_MAX_TEKST = (DG_MAX * 100).toLocaleString('nl-NL', { maximumFractionDigits: 1 }) + '%';
@@ -6110,8 +6110,8 @@ var InvaarRente = (function () {
             rij('in-aowjaar', 'aowJaar', periode, v.aowJaar) +
             (aowPartnerActief() ? rij('in-aowpartnerjaar', 'aowPartnerJaar', periodeNp, v.aowPartnerJaar) : '') +
             '</div>' +
-            keuzeKnoppen('in-aow-loopt', 'data-janee', 'aowLoopt', 'Ontvangt u dit pensioen al?', [['ja', 'Ja'], ['nee', 'Nee']], v.aowLoopt) +
-            (v.aowLoopt === 'nee'
+            (looptVanzelf('aow') ? '' : keuzeKnoppen('in-aow-loopt', 'data-janee', 'aowLoopt', 'Ontvangt u dit pensioen al?', [['ja', 'Ja'], ['nee', 'Nee']], v.aowLoopt)) +
+            (looptKeuze('aow') === 'nee'
                 ? datumVelden('aowIngang', v.aowIngang, 'Ingangsdatum van dit pensioen', ingangJaren(v.dob)[0], ingangJaren(v.dob)[1], true, true) +
                     '<p class="hint" id="hint-aow-ingang">' + esc(HINT_AOW_INGANG) + '</p>'
                 : '') +
@@ -6125,8 +6125,23 @@ var InvaarRente = (function () {
         var j = Number(dobDeel && dobDeel.jaar);
         return j ? [Math.max(MAX_JAAR, j + 60), Math.max(j + 72, MAX_JAAR + 3)] : [MAX_JAAR, MAX_JAAR + 15];
     }
+    var INGANG_UITERLIJK_JAREN = 68;
+    function partnerAowBereikt() {
+        var aow = aowLeeftijdVan(v.dobPartner);
+        var datum = aow ? knipdatumUitLeeftijd(aow, v.dobPartner) : null;
+        return !!(datum && datum <= K.CONFIG.invaardatum);
+    }
+    function looptVanzelf(soort) {
+        var m = maandenOpInvaardatum(soort === 'aow' ? v.dob : v.dobPartner);
+        return m !== null && m >= INGANG_UITERLIJK_JAREN * 12;
+    }
+    function looptKeuze(soort) {
+        if (looptVanzelf(soort))
+            return 'ja';
+        return soort === 'aow' ? v.aowLoopt : v.aowDeelLoopt;
+    }
     function ingangIso(soort) {
-        var loopt = soort === 'aow' ? v.aowLoopt : v.aowDeelLoopt;
+        var loopt = looptKeuze(soort);
         if (loopt === 'ja')
             return K.CONFIG.invaardatum;
         if (loopt === 'nee')
@@ -6134,7 +6149,7 @@ var InvaarRente = (function () {
         return null;
     }
     function ingangTekst(soort) {
-        var loopt = soort === 'aow' ? v.aowLoopt : v.aowDeelLoopt;
+        var loopt = looptKeuze(soort);
         if (loopt === 'ja')
             return soort === 'aow' ? 'al ingegaan' : 'leeftijd al bereikt';
         var iso = ingangIso(soort);
@@ -6177,12 +6192,12 @@ var InvaarRente = (function () {
         return typeof a === 'number' && isFinite(a) && a > 0;
     }
     function ingangsdatumOntbreekt() {
-        if (aowBriefActief() && !v.aowLoopt)
+        if (aowBriefActief() && !looptKeuze('aow'))
             return 'AOW_INGANG_KEUZE_ONTBREEKT';
         if (aowBriefActief() && !ingangIso('aow'))
             return 'AOW_INGANGSDATUM_ONTBREEKT';
         if (ctrl.status().inputs.hasPartner && aowDeelAan()) {
-            if (!v.aowDeelLoopt)
+            if (!looptKeuze('aowDeel'))
                 return 'AOWDEEL_INGANG_KEUZE_ONTBREEKT';
             if (!ingangIso('aowDeel'))
                 return 'AOWDEEL_INGANGSDATUM_ONTBREEKT';
@@ -6262,12 +6277,14 @@ var InvaarRente = (function () {
             uit += veld('<label for="in-upo-' + n + '-npaow">Waarvan AOW-compensatie niet verzekerde ' +
                 'jaren</label>' +
                 geldInvoer('in-upo-' + n + '-npaow', 'data-upo="' + n + '" data-soort="npaow"', r.npAow === null || r.npAow === undefined ? 0 : r.npAow, null, true) +
-                '<p class="hint" id="hint-np-aow-' + n + '">Te vinden in \u2018mijn-Shellpensioen\u2019 ' +
-                'bij Nabestaandenpensioen.</p>');
+                '<p class="hint" id="hint-np-aow-' + n + '">Het stuk AOW dat uw partner mist door de jaren in het ' +
+                'buitenland. Het staat niet in de brief, wel in \u2018mijn-Shellpensioen\u2019 bij ' +
+                'Nabestaandenpensioen. Laat u 0 staan terwijl het er wel is, dan komt de verhoging van het ' +
+                'partnerpensioen hier lager uit dan in uw brief.</p>');
             if (n === 0) {
                 uit += '<div id="blok-aowdeel-ingang"' + (aowDeelAan() ? '' : ' hidden') + '>' +
-                    keuzeKnoppen('in-aowdeel-loopt', 'data-janee', 'aowDeelLoopt', 'Heeft uw partner de leeftijd waarop dit deel ingaat al bereikt?', [['ja', 'Ja'], ['nee', 'Nee']], v.aowDeelLoopt) +
-                    (v.aowDeelLoopt === 'nee'
+                    (looptVanzelf('aowDeel') ? '' : keuzeKnoppen('in-aowdeel-loopt', 'data-janee', 'aowDeelLoopt', 'Heeft uw partner de leeftijd waarop dit deel ingaat al bereikt?', [['ja', 'Ja'], ['nee', 'Nee']], v.aowDeelLoopt)) +
+                    (looptKeuze('aowDeel') === 'nee'
                         ? datumVelden('aowDeelIngang', v.aowDeelIngang, 'Ingangsdatum van dit deel voor uw partner', ingangJaren(v.dobPartner)[0], ingangJaren(v.dobPartner)[1], true, true) +
                             '<p class="hint" id="hint-aowdeel-ingang">' + esc(HINT_AOWDEEL_INGANG) + '</p>'
                         : '') +
@@ -6677,7 +6694,7 @@ var InvaarRente = (function () {
                 datumVelden('dobPartner', v.dobPartner, 'Geboortemaand en -jaar van uw partner', MAX_JAAR - 110, MAX_JAAR - 18, false, true) +
                 geslachtVeld('in-g-partner', 'partnerGeslacht', 'Geslacht van uw partner', s.partnerGeslacht) +
                 '</div>';
-            inhoud += jaNee('in-tpp', 'tpp', 'Staat in mijn-Shellpensioen een tijdelijk partnerpensioen tot de AOW-leeftijd van uw partner?', v.tppAan, 'Onder Nabestaandenpensioen. In de brief staat het niet apart.');
+            inhoud += '<div id="blok-tpp-vraag"' + (partnerAowBereikt() ? ' hidden' : '') + '>' + tppVraag() + '</div>';
         }
         return '<h2 id="staptitel" tabindex="-1">Uw gegevens</h2>' +
             foutenBlok() + inhoud;
@@ -7207,7 +7224,7 @@ var InvaarRente = (function () {
         if (ctrl.status().inputs.hasPartner && v.aowAan && !(isFinite(npA) && npA > 0)) {
             meldingen += '<p class="noot" id="noot-np-aow">Zit er in uw partnerpensioen een deel ' +
                 'AOW-compensatie niet verzekerde jaren en heeft u dat op stap 2 niet ingevuld? Dan komt ' +
-                'de verhoging van het partnerpensioen in de brief iets hoger uit dan hier.</p>';
+                'de verhoging van het partnerpensioen in de brief ongeveer 1 tot 2 procentpunt hoger uit dan hier.</p>';
         }
         return '<div class="res-kop"><h2 id="staptitel" tabindex="-1">De vergelijking</h2></div>' +
             vergelijkBlok('Nieuwe regeling: Brief <> Berekend', 'Berekend', 'Verschil', naRijen) +
@@ -8616,7 +8633,23 @@ var InvaarRente = (function () {
     }
     function tppActief() {
         var i = ctrl.status().inputs;
-        return v.tppAan && i.hasPartner && i.route !== 'netto';
+        return v.tppAan && i.hasPartner && i.route !== 'netto' && !partnerAowBereikt();
+    }
+    function tppVraag() {
+        return jaNee('in-tpp', 'tpp', 'Staat in mijn-Shellpensioen een tijdelijk partnerpensioen tot de AOW-leeftijd van uw partner?', v.tppAan, 'Onder Nabestaandenpensioen. In de brief staat het niet apart.');
+    }
+    function tppVraagBijwerken() {
+        var weg = partnerAowBereikt();
+        if (weg && v.tppAan) {
+            v.tppAan = false;
+            v.tpp = { bedrag: null, leeftijd: { jaren: '', maanden: '' }, vooraf: false };
+        }
+        var blok = document.getElementById('blok-tpp-vraag');
+        if (blok) {
+            if (blok.hidden !== weg)
+                blok.innerHTML = tppVraag();
+            blok.hidden = weg;
+        }
     }
     function tppGrens() { return knipdatumUitLeeftijd(v.tpp.leeftijd, v.dobPartner); }
     function aowDeelBedrag() {
@@ -9019,8 +9052,10 @@ var InvaarRente = (function () {
         datumNaarKern(naam);
         if (naam === 'dob')
             obpVoorinvullen();
-        if (naam === 'dobPartner')
+        if (naam === 'dobPartner') {
+            tppVraagBijwerken();
             tppVoorinvullen();
+        }
         if (naam === 'dob' || naam === 'dobPartner')
             upoNaarKern();
         if (!opnieuw)
