@@ -656,6 +656,8 @@ table.data td .uw {
 .slaper .slaper-tussenkop { margin-top: 0.6rem; padding-top: 0.7rem; border-top: 1px solid var(--lijn, #d5e3da); }
 .slaper .slaper-tussenkop .vak-waar { margin-bottom: 0; }
 .slaper .slaper-schuif { margin: 0.2rem 0 0.6rem; }
+
+.slaper .slaper-schuiven { margin-top: 0; }
 .slaper .slaper-schuif .tijd-schuif-kop { min-height: 0; align-items: baseline; }
 .slaper .slaper-schuif .tijd-schuif { min-height: 1.9rem; }
 .slaper h3.slaper-kop3 { font-size: 1rem; margin: 0.8rem 0 0.2rem; }
@@ -680,10 +682,14 @@ table.data td .uw {
 }
 
 @media print {
-  .slaper .rooster, .slaper #inleiding, .slaper #pensioen-inleiding, .slaper .knoppen-onder, .slaper .slaper-schuif { display: none !important; }
+  .slaper .rooster, .slaper #inleiding, .slaper #pensioen-inleiding, .slaper .knoppen-onder, .slaper .slaper-schuif, .slaper .slaper-schuiven { display: none !important; }
   .slaper .slaper-afdruk-zin { display: block; }
   
-  .slaper #blok-pensioen .tijd-grafiek svg { width: 78%; }
+  .slaper #blok-pensioen .tijd-grafiek svg { width: 70%; }
+  .slaper #blok-pensioen .tijd-grafiek { margin-bottom: 0.2cm; }
+  .slaper #blok-pensioen p { margin-bottom: 0.2cm; font-size: 10pt; }
+  .slaper #blok-pensioen .tijd-zin { font-size: 12pt; }
+  .slaper #blok-pensioen h3.slaper-kop3 { margin: 0.2cm 0 0.1cm; }
   .slaper #blok-pensioen table.data th, .slaper #blok-pensioen table.data td { padding: 0.12cm 0.2cm; }
   .slaper #blok-pensioen .tijd-kaart { padding: 0.25cm 0.4cm; margin-bottom: 0.3cm; }
   .slaper #blok-pensioen .noot { font-size: 9pt; padding: 0.2cm 0.3cm; margin: 0; }
@@ -734,7 +740,7 @@ table.data td .uw {
         <p class="voet-meta">
       <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0<span class="uit" aria-hidden="true">&#8599;</span><span class="sr-only"> (opent in een nieuw tabblad)</span></a>
       &middot; <a href="mailto:hans@invaarcalculator.nl">Contact<span class="sr-only"> (opent uw e-mailprogramma)</span></a>
-      &middot; <span id="voet-release">Release 0.2.4</span>
+      &middot; <span id="voet-release">Release 0.2.5</span>
     </p>
   </div>
 </footer>
@@ -5765,7 +5771,7 @@ var InvaarSlaper = (function () {
 <script>
 (function () {
     'use strict';
-    var VERSIE = '0.2.4';
+    var VERSIE = '0.2.5';
     var K = Rekenkern;
     var Z = InvaarRente.maak(K);
     var Q = InvaarSlaper.maak(K, Z);
@@ -5780,11 +5786,13 @@ var InvaarSlaper = (function () {
     var DEEL_ADRES = 'hans@invaarcalculator.nl';
     var STANDEN = Q.STANDEN.slice().sort().reverse();
     var OVER = { min: -5, max: 5, stap: 0.25 };
+    var PRIJS = { min: 0, max: 5, stap: 0.1 };
     var v = { scherm: 'hoofd', gm: '', gj: '', g: '', pensioen: '', aowc: '', partner: 'nee',
         pm: '', pj: '', pg: '', npL: '', npT: '', npU: '', brief: '',
         stand: 'brief', rts: STANDEN[0], dg: '',
         nieuwZonder: '', nieuwMet: '', oudMet: '',
-        over: 0 };
+        over: 0,
+        prijs: null };
     function esc(s) {
         return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
@@ -5984,20 +5992,25 @@ var InvaarSlaper = (function () {
     function pensioenGetallen(r, res) {
         var u = res.u, b = res.b, bp = r.briefPensioen, n = b.jaren;
         var kapBrief = r.brief > 0 ? r.brief : b.kapitaal;
-        var p = { prijsstijging: Q.PRIJSSTIJGING, uitBrief: false, past: true, rendementBrief: null, indexatieOud: null };
+        var p = { prijsstijging: Q.PRIJSSTIJGING, bron: 'aangenomen', prijsBrief: null, past: true, rendementBrief: null, indexatieOud: null };
         if (bp.nieuwZonder > 0 && bp.nieuwMet > 0) {
             var pi = Math.pow(bp.nieuwZonder / bp.nieuwMet, 1 / n) - 1;
             if (pi >= 0 && pi <= 0.06) {
+                p.prijsBrief = pi;
                 p.prijsstijging = pi;
-                p.uitBrief = true;
+                p.bron = 'brief';
             }
             else
                 p.past = false;
         }
         if (bp.nieuwZonder > 0)
             p.rendementBrief = Q.rendementVoor(b, kapBrief, bp.nieuwZonder);
-        if (p.uitBrief && bp.oudMet > 0)
-            p.indexatieOud = (1 + p.prijsstijging) * Math.pow(bp.oudMet / r.invoer.pensioen, 1 / n) - 1;
+        if (p.prijsBrief !== null && bp.oudMet > 0)
+            p.indexatieOud = (1 + p.prijsBrief) * Math.pow(bp.oudMet / r.invoer.pensioen, 1 / n) - 1;
+        if (v.prijs !== null) {
+            p.prijsstijging = v.prijs / 100;
+            p.bron = 'gekozen';
+        }
         p.gelijk = Q.rendementVoor(u, u.kapitaal, u.oud);
         p.gelijkMetPrijs = (1 + p.gelijk) * (1 + p.prijsstijging) - 1;
         return p;
@@ -6011,6 +6024,14 @@ var InvaarSlaper = (function () {
             return { melding: 'De calculator kan met deze invoer niet rekenen.' };
         return { r: r, u: res.u, b: res.b, p: pensioenGetallen(r, res) };
     }
+    var BRON = { gekozen: 'door u gekozen', brief: 'uit uw brief', aangenomen: 'aangenomen' };
+    function prijsSchuif(t) {
+        if (v.prijs !== null)
+            return v.prijs;
+        var w = Math.round(t.p.prijsstijging * 100 / PRIJS.stap) * PRIJS.stap;
+        return Math.round(Math.max(PRIJS.min, Math.min(PRIJS.max, w)) * 10) / 10;
+    }
+    function prijsTekst(t) { return pct1(t.p.prijsstijging * 100) + ' per jaar'; }
     function rendementNu(t) { return t.u.rente + v.over / 100; }
     function rij(id, naam, waarde, klasse) {
         return '<tr' + (klasse ? ' class="' + klasse + '"' : '') + '><th scope="row">' + esc(naam) + '</th><td id="' + id + '">' + esc(waarde) + '</td></tr>';
@@ -6157,7 +6178,8 @@ var InvaarSlaper = (function () {
         }
         var h = '<div id="uit-pensioen">' +
             '<p class="slaper-afdruk-zin" id="afdruk-zin">Gerekend met een overrendement van ' + esc(overTekst(v.over)) +
-            ' per jaar tot uw pensioen, boven de risicovrije rente van ' + esc(getal(u.rente * 100, 2)) + '%.</p>' +
+            ' per jaar tot uw pensioen, boven de risicovrije rente van ' + esc(getal(u.rente * 100, 2)) + '%, en een prijsstijging van ' +
+            esc(pct1(p.prijsstijging * 100)) + ' per jaar (' + BRON[p.bron] + ').</p>' +
             tijdZinnen(t, pad) + tijdGrafiek(t, pad) +
             '<div class="tabel-wrap"><table class="data smal" id="tabel-pensioen"><thead><tr><th scope="col">Pensioen op uw ' + Q.PENSIOENLEEFTIJD +
             'e, per jaar</th><th scope="col">In euro\u2019s van dan</th><th scope="col">In koopkracht van nu</th></tr></thead><tbody>' +
@@ -6170,19 +6192,24 @@ var InvaarSlaper = (function () {
             esc(pctMin((p.gelijkMetPrijs - u.rente) * 100)) + '</strong> per jaar.</p>';
         if (!p.past) {
             h += '<p class="uit-melding" id="uit-pastniet">De twee bedragen voor het nieuwe pensioen passen niet bij elkaar: het bedrag ' +
-                'zonder koopkracht hoort het hoogste te zijn. De pagina rekent daarom met een prijsstijging van ' +
-                esc(pct1(Q.PRIJSSTIJGING * 100)) + ' per jaar.</p>';
+                'zonder koopkracht hoort het hoogste te zijn. De prijsstijging van de brief is daardoor niet te berekenen.</p>';
         }
-        if (p.rendementBrief !== null || p.uitBrief) {
+        if (p.rendementBrief !== null || p.prijsBrief !== null) {
             var regels = '';
             if (p.rendementBrief !== null)
                 regels += rij('uit-overbrief', 'Overrendement tot uw ' + Q.PENSIOENLEEFTIJD + 'e', pctMin((p.rendementBrief - t.b.rente) * 100) + ' per jaar');
-            if (p.uitBrief)
-                regels += rij('uit-prijsstijging', 'Prijsstijging', pctMin(p.prijsstijging * 100) + ' per jaar');
+            if (p.prijsBrief !== null)
+                regels += rij('uit-prijsstijging', 'Prijsstijging', pctMin(p.prijsBrief * 100) + ' per jaar');
             if (p.indexatieOud !== null)
                 regels += rij('uit-indexatieoud', 'Indexatie in de huidige regeling', pctMin(p.indexatieOud * 100) + ' per jaar');
             h += '<h3 class="slaper-kop3" id="kop-aanname">Wat de brief aanneemt</h3>' +
                 '<div class="tabel-wrap"><table class="data smal" id="tabel-aanname"><tbody>' + regels + '</tbody></table></div>';
+            if (p.prijsBrief !== null) {
+                h += '<p id="uit-prijsuitleg">De brief noemt uw nieuwe pensioen twee keer: zonder en met koopkracht. Uit het verschil volgt de ' +
+                    'prijsstijging waarmee is gerekend: ' + esc(pct1(p.prijsBrief * 100)) + ' per jaar, tot uw ' + Q.PENSIOENLEEFTIJD + 'e samen ' +
+                    esc(pct0(Math.pow(1 + p.prijsBrief, t.b.jaren) - 1)) + '. Stijgen de prijzen harder, dan is uw pensioen in koopkracht lager dan in de ' +
+                    'brief. Ter vergelijking: uw kapitaal omgerekend naar indexatie is ' + esc(pctMin(t.b.indexatie * 100)) + ' per jaar.</p>';
+            }
         }
         h += '<p class="noot" id="noot-pensioen">De grafiek: tot uw ' + Q.PENSIOENLEEFTIJD + 'e wordt er niets uitbetaald. De lijnen laten ' +
             'per jaar zien op welk pensioen op uw ' + Q.PENSIOENLEEFTIJD + 'e u dan staat. Oud is uw opgebouwde pensioen, dat met de prijzen ' +
@@ -6192,7 +6219,7 @@ var InvaarSlaper = (function () {
             Q.PENSIOENLEEFTIJD + 'e is berekend met de rente van ' + datumNl(u.stand) +
             (r.invoer.partner ? ', met een partnerpensioen van ' + getal(Q.PARTNER_NA * 100, 0) + '%' : '') + '. Het rendement is de risicovrije rente (' +
             esc(getal(u.rente * 100, 2)) + '%) plus het overrendement. Prijsstijging: ' +
-            esc(pct1(p.prijsstijging * 100)) + ' per jaar, ' + (p.uitBrief ? 'uit uw brief' : 'aangenomen') + '.' +
+            esc(pct1(p.prijsstijging * 100)) + ' per jaar, ' + BRON[p.bron] + '.' +
             (p.rendementBrief !== null ? ' Wat de brief aanneemt, is teruggerekend uit de bedragen van de brief; het staat er niet in.' : '') + '</p>';
         return h + '</div>';
     }
@@ -6203,16 +6230,24 @@ var InvaarSlaper = (function () {
         return '<p id="pensioen-inleiding">Wat het kapitaal op uw ' + Q.PENSIOENLEEFTIJD + 'e aan pensioen geeft, hangt af van wat het tot die ' +
             'tijd opbrengt. Overrendement is wat uw kapitaal per jaar meer of minder doet dan de risicovrije rente. Dat is hier ' +
             esc(getal(t.u.rente * 100, 1)) + '%: de RTS van DNB van ' + datumNl(t.u.stand) + ', voor u equivalent. Kies het overrendement met de ' +
-            'schuif. Bij 0% verdient het kapitaal precies de risicovrije rente.</p>';
+            'schuif. Bij 0% verdient het kapitaal precies de risicovrije rente. Met de tweede schuif kiest u de prijsstijging: daarmee ' +
+            'stijgt het oude pensioen in de grafiek, en daarmee rekent de pagina bedragen om naar koopkracht van nu. Zij begint op de ' +
+            'prijsstijging van uw brief, of op ' + esc(pct1(Q.PRIJSSTIJGING * 100)) + ' als u die bedragen niet invult.</p>';
     }
     function blokPensioen(t) {
         return '<div id="blok-pensioen"' + (t.melding ? ' hidden' : '') + '>' +
             '<h2 class="slaper-kop" id="kop-pensioen">Uw pensioen op uw ' + Q.PENSIOENLEEFTIJD + 'e</h2>' +
             pensioenInleiding(t) +
+            '<div class="tijd-schuiven slaper-schuiven">' +
             '<div class="slaper-schuif"><div class="tijd-schuif-kop"><label for="in-over">Overrendement tot uw pensioen</label>' +
             '<output id="in-over-uit" for="in-over">' + esc(schuifTekst(v.over)) + '</output></div>' +
             '<input type="range" class="tijd-schuif" id="in-over" data-schuif="over" min="' + OVER.min + '" max="' + OVER.max +
             '" step="' + OVER.stap + '" value="' + v.over + '"></div>' +
+            '<div class="slaper-schuif"><div class="tijd-schuif-kop"><label for="in-prijs">Prijsstijging tot uw pensioen</label>' +
+            '<output id="in-prijs-uit" for="in-prijs">' + (t.melding ? '' : esc(prijsTekst(t))) + '</output></div>' +
+            '<input type="range" class="tijd-schuif" id="in-prijs" data-schuif="prijs" min="' + PRIJS.min + '" max="' + PRIJS.max +
+            '" step="' + PRIJS.stap + '" value="' + (t.melding ? Q.PRIJSSTIJGING * 100 : prijsSchuif(t)) + '"></div>' +
+            '</div>' +
             uitPensioen(t) + '</div>';
     }
     var deelHref = null;
@@ -6271,7 +6306,7 @@ var InvaarSlaper = (function () {
         if (i.aowc > 0)
             uitgang += regel('Extra verhoging van de AOW-compensatie', getal(Q.EXTRA_AOWC * 100, 1) + '% per jaar');
         uitgang += regel('Prijs van een euro pensioen op uw ' + Q.PENSIOENLEEFTIJD + 'e', '\u20ac' + NBSP + getal(u.prijs, 2)) +
-            regel('Prijsstijging', pct1(p.prijsstijging * 100) + ' per jaar, ' + (p.uitBrief ? 'uit uw brief' : 'aangenomen'));
+            regel('Prijsstijging', pct1(p.prijsstijging * 100) + ' per jaar, ' + BRON[p.bron]);
         return '<section class="afdruk-kop" id="afdruk-gegevens">' +
             '<h2>De gegevens waarmee is gerekend</h2>' +
             '<p>De bedragen komen uit uw brief met de eerste berekening van november 2026, bruto per jaar.' +
@@ -6333,7 +6368,7 @@ var InvaarSlaper = (function () {
         regels.push('Prijs van een euro pensioen | ' + getal(b.prijs, 3));
         regels.push('Rendement volgens de brief | ' + (p.rendementBrief !== null ? pctMin(p.rendementBrief * 100, 2) + ' per jaar' : 'niet te berekenen'));
         regels.push('Overrendement volgens de brief | ' + (p.rendementBrief !== null ? pctMin((p.rendementBrief - b.rente) * 100, 2) + ' per jaar' : 'niet te berekenen'));
-        regels.push('Prijsstijging volgens de brief | ' + (p.uitBrief ? pctMin(p.prijsstijging * 100, 2) + ' per jaar' : 'niet te berekenen'));
+        regels.push('Prijsstijging volgens de brief | ' + (p.prijsBrief !== null ? pctMin(p.prijsBrief * 100, 2) + ' per jaar' : 'niet te berekenen'));
         regels.push('Indexatie huidige regeling volgens de brief | ' + (p.indexatieOud !== null ? pctMin(p.indexatieOud * 100, 2) + ' per jaar' : 'niet te berekenen'));
         regels.push('Rendement om het oude pensioen te halen | ' + pctMin(Q.rendementVoor(b, b.kapitaal, b.oud) * 100, 2) + ' per jaar');
         regels.push('Overrendement om het oude pensioen te halen | ' + pctMin((Q.rendementVoor(b, b.kapitaal, b.oud) - b.rente) * 100, 2) + ' per jaar');
@@ -6401,12 +6436,15 @@ var InvaarSlaper = (function () {
                 'voorsprong bij de start is uw deel van de buffer. Het is een vereenvoudiging: elk jaar hetzelfde overrendement en dezelfde ' +
                 'prijsstijging; in werkelijkheid schommelt het kapitaal.',
             'In koopkracht van nu. Een bedrag op uw ' + Q.PENSIOENLEEFTIJD + 'e is minder waard dan hetzelfde bedrag vandaag, omdat de ' +
-                'prijzen stijgen. De pagina rekent met de prijsstijging die uit uw brief volgt, of met ' + pct1(Q.PRIJSSTIJGING * 100) +
-                ' per jaar als u de bedragen niet invult. Het oude pensioen staat er twee keer: zonder indexatie, en als het de prijzen ' +
-                'had bijgehouden.',
+                'prijzen stijgen. De prijsstijging kiest u met de tweede schuif. Zij begint op de prijsstijging die uit uw brief volgt, of op ' +
+                pct1(Q.PRIJSSTIJGING * 100) + ' per jaar als u de bedragen niet invult. Het oude pensioen staat er twee keer: zonder indexatie, ' +
+                'en als het de prijzen had bijgehouden.',
             'Wat de brief aanneemt. De brief noemt een verwacht pensioen, niet het rendement of de prijsstijging waarmee is gerekend. ' +
                 'De pagina rekent die terug uit de bedragen van de brief. Het fonds rekent zelf met een groot aantal scenario\u2019s; het ' +
-                'teruggerekende overrendement is het ene getal dat op hetzelfde pensioen uitkomt.'
+                'teruggerekende overrendement is het ene getal dat op hetzelfde pensioen uitkomt. De prijsstijging volgt uit de twee ' +
+                'bedragen voor het nieuwe pensioen, zonder en met koopkracht: het verschil is wat de prijzen tot uw ' + Q.PENSIOENLEEFTIJD +
+                'e volgens de brief stijgen. Stijgen de prijzen harder, dan is uw pensioen in koopkracht lager dan in de brief. Dat ' +
+                'ziet u door de schuif voor de prijsstijging te verzetten.'
         ];
         return '<section class="kaart"><h2 id="pagina-kop" tabindex="-1">Uitleg</h2><div class="lange-tekst">' +
             alineas.map(function (a) { return '<p>' + esc(a) + '</p>'; }).join('') + '</div>' +
@@ -6515,6 +6553,13 @@ var InvaarSlaper = (function () {
         if (blok) {
             blok.hidden = !!t.melding;
         }
+        if (!t.melding) {
+            var ps = document.getElementById('in-prijs'), pu = document.getElementById('in-prijs-uit');
+            if (ps && Number(ps.value) !== prijsSchuif(t))
+                ps.value = prijsSchuif(t);
+            if (pu)
+                pu.textContent = prijsTekst(t);
+        }
         vervang('pensioen-inleiding', pensioenInleiding(t));
         vervang('uit-pensioen', uitPensioen(t));
         vervang('uit-delen', uitDelen(t));
@@ -6556,11 +6601,17 @@ var InvaarSlaper = (function () {
     });
     app.addEventListener('input', function (e) {
         var el = e.target;
-        if (el.getAttribute && el.getAttribute('data-schuif') === 'over') {
-            v.over = Number(el.value);
-            var uit = document.getElementById('in-over-uit');
+        var welke = el.getAttribute && el.getAttribute('data-schuif');
+        if (welke === 'over' || welke === 'prijs') {
+            if (welke === 'over')
+                v.over = Number(el.value);
+            else
+                v.prijs = Number(el.value);
+            var uit = document.getElementById('in-over-uit'), uitP = document.getElementById('in-prijs-uit');
             if (uit)
                 uit.textContent = schuifTekst(v.over);
+            if (uitP)
+                uitP.textContent = prijsTekst(toestand());
             var t = toestand();
             vervang('uit-pensioen', uitPensioen(t));
             vervang('afdruk-gegevens', afdrukGegevens(t));
