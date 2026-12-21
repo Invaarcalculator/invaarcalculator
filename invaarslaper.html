@@ -653,7 +653,54 @@ table.data td .uw {
 .slaper .deel-blok p { font-size: var(--txt-s); }
 .slaper .deel-knoppen { margin-top: 0.5rem; }
 
-@media (max-width: 30rem) { .slaper #tabel-dg th, .slaper #tabel-dg td { padding: 0.5rem 0.35rem; } }
+.slaper .slaper-tussenkop { margin-top: 0.6rem; padding-top: 0.7rem; border-top: 1px solid var(--lijn, #d5e3da); }
+.slaper .slaper-tussenkop .vak-waar { margin-bottom: 0; }
+.slaper .slaper-schuif { margin: 0.2rem 0 0.6rem; }
+.slaper .slaper-schuif .tijd-schuif-kop { min-height: 0; align-items: baseline; }
+.slaper .slaper-schuif .tijd-schuif { min-height: 1.9rem; }
+.slaper h3.slaper-kop3 { font-size: 1rem; margin: 0.8rem 0 0.2rem; }
+.slaper #blok-pensioen { margin-top: 1rem; }
+.slaper #blok-pensioen p { margin: 0 0 0.6rem; }
+.slaper #uit-delen:empty { display: none; }
+
+.slaper .tijd-kaart { margin: 0.2rem 0 0.5rem; }
+.slaper .tijd-kaart .tijd-zin { font-weight: 700; margin: 0 0 0.15rem; }
+.slaper #blok-pensioen .tijd-kaart .tijd-sub { margin: 0; }
+.slaper .tijd-grafiek { margin: 0 0 0.8rem; }
+
+.slaper .slaper-afdruk-zin { display: none; }
+
+.slaper table.data.smal thead th { white-space: normal; vertical-align: bottom; }
+.slaper table.data.smal thead th:not(:first-child) { text-align: right; }
+@media (max-width: 30rem) {
+  .slaper #tabel-dg th, .slaper #tabel-dg td, .slaper #tabel-pensioen th, .slaper #tabel-pensioen td { padding: 0.45rem 0.3rem; }
+  .slaper #tabel-dg, .slaper #tabel-pensioen { font-size: var(--txt-s); }
+  .slaper #tabel-dg th, .slaper #tabel-dg td { padding-left: 0.2rem; padding-right: 0.2rem; font-size: 0.8125rem; }
+  .slaper #tabel-dg th[scope="row"], .slaper #tabel-pensioen th[scope="row"] { white-space: normal; }
+}
+
+@media print {
+  .slaper .rooster, .slaper #inleiding, .slaper #pensioen-inleiding, .slaper .knoppen-onder, .slaper .slaper-schuif { display: none !important; }
+  .slaper .slaper-afdruk-zin { display: block; }
+  
+  .slaper #blok-pensioen .tijd-grafiek svg { width: 78%; }
+  .slaper #blok-pensioen table.data th, .slaper #blok-pensioen table.data td { padding: 0.12cm 0.2cm; }
+  .slaper #blok-pensioen .tijd-kaart { padding: 0.25cm 0.4cm; margin-bottom: 0.3cm; }
+  .slaper #blok-pensioen .noot { font-size: 9pt; padding: 0.2cm 0.3cm; margin: 0; }
+  .slaper #blok-pensioen .tabel-wrap { margin-bottom: 0.25cm; }
+  .slaper .uitkomst { margin-top: 0; padding-top: 0; border-top: 0; }
+  .slaper #blok-pensioen, .slaper #uit-pensioen .tabel-wrap { page-break-inside: avoid; break-inside: avoid; }
+  .slaper .tabel-wrap { overflow: visible; }
+  .slaper .afdruk-kop table.data { margin-bottom: 0.4cm; }
+  .slaper .afdruk-kop td { white-space: normal; }
+  
+  .slaper .afdruk-kop table.data th, .slaper .afdruk-kop table.data td { padding: 0.1cm 0.2cm; font-size: 10pt; }
+  .slaper .afdruk-uitgang { page-break-inside: avoid; break-inside: avoid; }
+  
+  .schatter.slaper .romp, .schatter.slaper .kop-binnen, .schatter.slaper .voet-binnen { max-width: none; }
+  .schatter.slaper .kaart { max-width: none; padding: 0; border: 0; }
+  .schatter.slaper .romp { padding: 0.5cm 0; }
+}
 </style>
 </head>
 <body>
@@ -687,7 +734,7 @@ table.data td .uw {
         <p class="voet-meta">
       <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0<span class="uit" aria-hidden="true">&#8599;</span><span class="sr-only"> (opent in een nieuw tabblad)</span></a>
       &middot; <a href="mailto:hans@invaarcalculator.nl">Contact<span class="sr-only"> (opent uw e-mailprogramma)</span></a>
-      &middot; <span id="voet-release">Release 0.1.4</span>
+      &middot; <span id="voet-release">Release 0.2.4</span>
     </p>
   </div>
 </footer>
@@ -5409,15 +5456,18 @@ var InvaarSlaper = (function () {
         var AOW_PARTNER = 67.25;
         var PARTNER_NA = 0.70;
         var EXTRA_AOWC = C.indexatiemethode.extraAowc;
+        var PRIJSSTIJGING = 0.02;
+        var DG_MIN = Math.min.apply(null, C.staffel.map(function (t) { return t.dgVanaf; }));
+        var DG_MAX = Math.max.apply(null, C.dekkingsgraden);
         var PER = 1e6;
         function leeftijd(iso) { return K.leeftijdLegacyV353(iso, C.invaardatum); }
         var memoL = {};
-        function jaarkansen(x, g) {
-            var s = g + '|' + x;
+        function jaarkansen(x, g, t0) {
+            var jaar = t0 === undefined ? T0 : t0, s = g + '|' + x + '|' + jaar;
             if (!memoL[s]) {
                 var n = Math.max(0, OMEGA - x), l = new Float64Array(n + 2);
                 for (var t = 0; t <= n; t++)
-                    l[t] = K.survivalProb(x, t, T0, g, F, AG);
+                    l[t] = K.survivalProb(x, t, jaar, g, F, AG);
                 memoL[s] = l;
             }
             return memoL[s];
@@ -5429,11 +5479,11 @@ var InvaarSlaper = (function () {
             return f < 1e-9 ? l[a] : l[a] * (1 - f) + l[a + 1] * f;
         }
         var memoA = {};
-        function alleenKansen(A, g, B, gp, len, kIn) {
-            var s = [A, g, B, gp, len, kIn].join('|');
+        function alleenKansen(A, g, B, gp, len, kIn, t0) {
+            var s = [A, g, B, gp, len, kIn, t0].join('|');
             if (memoA[s])
                 return memoA[s];
-            var lD = jaarkansen(A, g), lP = jaarkansen(B, gp), maanden = len - 1;
+            var lD = jaarkansen(A, g, t0), lP = jaarkansen(B, gp, t0), maanden = len - 1;
             var sterfte = new Float64Array(len), basis = new Float64Array(len), dood = new Float64Array(len);
             basis[0] = 1;
             var vorig = 1;
@@ -5476,10 +5526,10 @@ var InvaarSlaper = (function () {
         }
         function hoek(A, B, gv, o, len) {
             var eigen = new Float64Array(len), aow = new Float64Array(len), partner = new Float64Array(len);
-            var lD = jaarkansen(A, gv.g);
+            var lD = jaarkansen(A, gv.g, o.t0);
             var n = o.pensioenleeftijd === null ? 0 : Math.max(0, o.pensioenleeftijd - A), kIn = n * M;
             var extra = o.extraAowc;
-            var p = gv.partner, ak = p ? alleenKansen(A, gv.g, B, p.g, len, kIn) : null;
+            var p = gv.partner, ak = p ? alleenKansen(A, gv.g, B, p.g, len, kIn, o.t0) : null;
             for (var k = 1; k < len; k++) {
                 var t = k / M, pD = kansOp(lD, t);
                 var groei = extra ? Math.pow(1 + extra, t) : 1;
@@ -5562,6 +5612,37 @@ var InvaarSlaper = (function () {
             }
             return Math.round((lo + hi) / 2 * PER) / PER;
         }
+        function indexatieVoor(c, r, op, doel) {
+            var lo = -0.5, hi = 0.5;
+            for (var k = 0; k < 60; k++) {
+                var m = (lo + hi) / 2;
+                if (op * vlak(c, (1 + r) / (1 + m) - 1) < doel)
+                    lo = m;
+                else
+                    hi = m;
+            }
+            return (lo + hi) / 2;
+        }
+        function prijsOp(gv, o, rp) {
+            var PL = o.pensioenleeftijd;
+            if (PL === null)
+                return null;
+            var a0 = Math.floor(gv.x), fa = gv.x - a0;
+            var p = gv.partner, b0 = p ? Math.floor(p.x) : 0, fb = p ? p.x - b0 : 0;
+            var aandeel = !p ? 0 : o.partnerNa === 'opgebouwd' ? (p.levenslang + p.vanafAow) / (gv.pensioen + gv.aowc) : o.partnerNa;
+            var som = 0;
+            [[a0, b0, (1 - fa) * (1 - fb)], [a0 + 1, b0, fa * (1 - fb)], [a0, b0 + 1, (1 - fa) * fb], [a0 + 1, b0 + 1, fa * fb]].forEach(function (h) {
+                if (!(h[2] > 0))
+                    return;
+                var n = Math.max(0, PL - h[0]), A = h[0] + n, B = h[1] + n;
+                var metPartner = p && aandeel > 0 && B < OMEGA - 1;
+                var len = M * Math.max(1, OMEGA - Math.min(A, metPartner ? B : A)) + 1;
+                var c = hoek(A, B, { g: gv.g, pensioen: 1, aowc: 0,
+                    partner: metPartner ? { g: p.g, levenslang: aandeel, totAow: 0, vanafAow: 0, tAow: 0 } : null }, { pensioenleeftijd: null, partnerNa: 'opgebouwd', extraAowc: 0, t0: T0 + n }, len);
+                som += h[2] * (vlak(c.eigen, rp) + vlak(c.partner, rp));
+            });
+            return som;
+        }
         var REFERENTIE = { route: 'upo', deelnemer: { geboortedatum: (T0 - 70) + '-01-01', geslacht: 'M' },
             pensioen: { brutoJaar: 50000, nettoMaand: null }, partner: null, hoogLaag: null, aowCompensatie: null };
         var memoX = {};
@@ -5628,10 +5709,17 @@ var InvaarSlaper = (function () {
             var cKaal = heeftExtra ? som(kaal) : cMet;
             var kv = op * vlak(cKaal, r), cw = op * gewogen(cKaal, r);
             var kvMet = op * vlak(cMet, r), cwMet = op * gewogen(cMet, r);
-            var perDg = {};
-            dgs.forEach(function (d) { perDg[d] = kvMet + kern.x[d] * cwMet; });
+            var perDg = {}, indexatiePerDg = {};
+            dgs.forEach(function (d) {
+                perDg[d] = kvMet + kern.x[d] * cwMet;
+                indexatiePerDg[d] = indexatieVoor(cKaal, r, op, perDg[d]);
+            });
             var x = kern.x[dg0];
             return {
+                stand: o.stand, indexatie: indexatiePerDg[dg0], indexatiePerDg: indexatiePerDg,
+                jaren: o.pensioenleeftijd === null ? 0 : Math.max(0, o.pensioenleeftijd - gv.x),
+                prijs: prijsOp(gv, o, o.rentePrijs !== undefined ? o.rentePrijs : r),
+                oud: gv.pensioen + gv.aowc,
                 geval: gv, rente: r, x: x, rho: kern.rho, dg: dg0,
                 waardeOud: kv,
                 delen: { pensioen: op * vlak(kaal.eigen, r), aowc: op * vlak(kaal.aow, r), partner: op * vlak(kaal.partner, r) },
@@ -5642,10 +5730,31 @@ var InvaarSlaper = (function () {
                 perDg: perDg
             };
         }
+        function pensioenBij(u, kapitaal, rendement) { return kapitaal * Math.pow(1 + rendement, u.jaren) / u.prijs; }
+        function rendementVoor(u, kapitaal, doel) { return Math.pow(doel * u.prijs / kapitaal, 1 / u.jaren) - 1; }
+        function paden(u, kapitaal, rendement, prijsstijging) {
+            var n = u.jaren, ts = [];
+            for (var t = 0; t < n - 1e-9; t++)
+                ts.push(t);
+            ts.push(n);
+            var oud = function (t) { return u.oud * Math.pow(1 + prijsstijging, t); };
+            var nieuw = function (t) { return kapitaal * Math.pow(1 + rendement, t) * Math.pow(1 + u.rente, n - t) / u.prijs; };
+            var start = nieuw(0) / oud(0), q = (1 + rendement) / ((1 + u.rente) * (1 + prijsstijging)), inhaal = null;
+            if (start > 1 && q < 1) {
+                var tx = -Math.log(start) / Math.log(q);
+                if (tx <= n)
+                    inhaal = tx;
+            }
+            return { t: ts, oud: ts.map(oud), nieuw: ts.map(nieuw), inhaal: inhaal,
+                oudOp: oud, nieuwOp: nieuw, start: start - 1, einde: nieuw(n) / oud(n) - 1 };
+        }
+        function dgBruikbaar(dg) { return typeof dg === 'number' && isFinite(dg) && dg >= DG_MIN - 1e-9 && dg <= DG_MAX + 1e-9; }
         return {
-            DG: DG, DGS: DGS, STAND: STAND, PENSIOENLEEFTIJD: PENSIOENLEEFTIJD, GRENS: GRENS, JONGSTE: JONGSTE,
-            AOW_PARTNER: AOW_PARTNER, PARTNER_NA: PARTNER_NA, EXTRA_AOWC: EXTRA_AOWC,
+            DG: DG, DGS: DGS, STAND: STAND, STANDEN: Z.curve.standen.slice(), PENSIOENLEEFTIJD: PENSIOENLEEFTIJD, GRENS: GRENS, JONGSTE: JONGSTE,
+            AOW_PARTNER: AOW_PARTNER, PARTNER_NA: PARTNER_NA, EXTRA_AOWC: EXTRA_AOWC, PRIJSSTIJGING: PRIJSSTIJGING,
+            DG_MIN: DG_MIN, DG_MAX: DG_MAX, dgBruikbaar: dgBruikbaar,
             leeftijd: leeftijd, controleer: controleer, geval: geval, bereken: bereken,
+            pensioenBij: pensioenBij, rendementVoor: rendementVoor, paden: paden,
             overschot: function (r, dg) { return uitKern(Math.round(r * PER) / PER, [dg]).x[dg]; }
         };
     }
@@ -5656,7 +5765,7 @@ var InvaarSlaper = (function () {
 <script>
 (function () {
     'use strict';
-    var VERSIE = '0.1.4';
+    var VERSIE = '0.2.4';
     var K = Rekenkern;
     var Z = InvaarRente.maak(K);
     var Q = InvaarSlaper.maak(K, Z);
@@ -5669,12 +5778,21 @@ var InvaarSlaper = (function () {
     var OUDSTE_JAAR_PARTNER = PEILJAAR - 110;
     var JONGSTE_JAAR_PARTNER = PEILJAAR - 18;
     var DEEL_ADRES = 'hans@invaarcalculator.nl';
+    var STANDEN = Q.STANDEN.slice().sort().reverse();
+    var OVER = { min: -5, max: 5, stap: 0.25 };
     var v = { scherm: 'hoofd', gm: '', gj: '', g: '', pensioen: '', aowc: '', partner: 'nee',
-        pm: '', pj: '', pg: '', npL: '', npT: '', npU: '', brief: '' };
+        pm: '', pj: '', pg: '', npL: '', npT: '', npU: '', brief: '',
+        stand: 'brief', rts: STANDEN[0], dg: '',
+        nieuwZonder: '', nieuwMet: '', oudMet: '',
+        over: 0 };
     function esc(s) {
         return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
     function eur(b) { return '\u20ac' + NBSP + Math.round(b).toLocaleString('nl-NL'); }
+    function eurPrecies(b) {
+        var heel = Math.abs(b - Math.round(b)) < 0.005;
+        return '\u20ac' + NBSP + b.toLocaleString('nl-NL', { minimumFractionDigits: heel ? 0 : 2, maximumFractionDigits: heel ? 0 : 2 });
+    }
     function getal(x, decimalen) {
         return Math.abs(x).toLocaleString('nl-NL', { minimumFractionDigits: decimalen, maximumFractionDigits: decimalen });
     }
@@ -5683,6 +5801,15 @@ var InvaarSlaper = (function () {
         var d = decimalen === undefined ? 1 : decimalen, m = Math.pow(10, d), a = Math.round(procent * m) / m;
         return (a > 0 ? '+' : a < 0 ? '\u2212' : '') + getal(a, d) + '%';
     }
+    function pctMin(procent, decimalen) {
+        var d = decimalen === undefined ? 1 : decimalen, m = Math.pow(10, d), a = Math.round(procent * m) / m;
+        return (a < 0 ? '\u2212' : '') + getal(a, d) + '%';
+    }
+    function overTekst(procent) {
+        var a = Math.round(procent * 100) / 100;
+        return (a < 0 ? '\u2212' : '') + Math.abs(a).toLocaleString('nl-NL', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + '%';
+    }
+    function datumNl(iso) { var d = iso.split('-'); return Number(d[2]) + ' ' + MAANDEN[Number(d[1]) - 1] + ' ' + d[0]; }
     var BEDRAG_VORM = /^(?:\u20ac\s*)?(\d{1,3}(?:[.\u00a0\u202f ]\d{3})+|\d+)(?:,(\d{1,2}|-{1,2}|\u2013|\u2014)?)?$/;
     function naarBedrag(s) {
         var t = String(s).trim();
@@ -5696,6 +5823,12 @@ var InvaarSlaper = (function () {
             n += Number(m[2].length === 1 ? m[2] + '0' : m[2]) / 100;
         return isFinite(n) ? n : null;
     }
+    function dgUitTekst(s) {
+        var m = /^(\d{2,3})(?:[.,](\d{1,2}))?\s*%?$/.exec(String(s).trim());
+        if (!m)
+            return null;
+        return Math.round(Number(m[1] + '.' + (m[2] || '0')) * 100) / 10000;
+    }
     function opties(waarden, gekozen, namen) {
         return waarden.map(function (w, i) {
             return '<option value="' + w + '"' + (String(w) === String(gekozen) ? ' selected' : '') + '>' +
@@ -5704,8 +5837,9 @@ var InvaarSlaper = (function () {
     }
     function reeks(van, tot, stap) { var r = []; for (var i = van; stap > 0 ? i <= tot : i >= tot; i += stap)
         r.push(i); return r; }
-    function knoppen(id, veld, label, keuzes) {
-        return '<div class="vak"><span class="vak-kop" id="' + id + '-kop">' + esc(label) + '</span>' +
+    function knoppen(id, veld, label, keuzes, waar) {
+        return '<div class="vak' + (waar ? ' breed' : '') + '"><span class="vak-kop" id="' + id + '-kop">' + esc(label) + '</span>' +
+            (waar ? '<span class="vak-waar" id="' + id + '-waar">' + esc(waar) + '</span>' : '') +
             '<div class="paar" role="group" aria-labelledby="' + id + '-kop">' +
             keuzes.map(function (k) {
                 var aan = v[veld] === k[0];
@@ -5748,6 +5882,22 @@ var InvaarSlaper = (function () {
                 bedragVak('in-npu', 'npU', 'Opgebouwd tijdelijk partnerpensioen vanaf AOW-leeftijd', 'De derde regel van hetzelfde lijstje. Staat die regel niet in uw brief, laat het veld dan leeg.');
         }
         h += bedragVak('in-brief', 'brief', 'Startkapitaal in uw brief', 'Onderaan de eerste bladzijde: \u2018Het verwachte kapitaal waarmee u op 1 januari ' + PEILJAAR + ' start, bedraagt \u20ac \u2026\u2019.');
+        h += knoppen('in-stand', 'stand', 'Reken met', [['brief', 'De brief'], ['anders', 'Andere stand']], 'De brief rekent met de rente en de dekkingsgraad van ' + datumNl(Q.STAND) + '. Voor de definitieve omzetting tellen die van ' +
+            '31 december 2026. Met \u2018Andere stand\u2019 kiest u zelf een datum en een dekkingsgraad.');
+        if (v.stand === 'anders') {
+            h += '<div class="vak"><label class="vak-kop" for="in-rts">Rente (RTS van DNB) van</label>' +
+                '<select id="in-rts" data-veld="rts">' + opties(STANDEN, v.rts, STANDEN.map(datumNl)) + '</select></div>' +
+                '<div class="vak"><label class="vak-kop" for="in-dg">Dekkingsgraad op die datum</label>' +
+                '<input type="text" id="in-dg" data-veld="dg" inputmode="decimal" autocomplete="off" value="' + esc(v.dg) + '"></div>';
+        }
+        h += '<div class="vak breed slaper-tussenkop" id="kop-briefpensioen"><span class="vak-kop">Voor het pensioen op ' +
+            Q.PENSIOENLEEFTIJD + ': drie bedragen uit uw brief</span><span class="vak-waar">Niet verplicht. Met deze bedragen rekent ' +
+            'de pagina terug welk rendement en welke prijsstijging de brief aanneemt.</span></div>' +
+            bedragVak('in-nieuwzonder', 'nieuwZonder', 'Nieuw pensioen zonder koopkracht', 'In de bijlage, bij de nieuwe pensioenregeling, onder de kop \u2018Uw pensioen als we geen rekening houden met ' +
+                'koopkracht\u2019: \u2018Uw verwachte pensioen in het eerste jaar\u2019.') +
+            bedragVak('in-nieuwmet', 'nieuwMet', 'Nieuw pensioen met koopkracht', 'Bovenaan de tweede bladzijde van de brief, onder \u2018Uw verwachte pensioen in het eerste jaar\u2019: het bedrag bij ' +
+                '\u2018In de nieuwe pensioenregeling\u2019.') +
+            bedragVak('in-oudmet', 'oudMet', 'Huidig pensioen met koopkracht', 'Ook bovenaan de tweede bladzijde van de brief: het bedrag bij \u2018In de huidige pensioenregeling\u2019.');
         return h + '</div>';
     }
     function iso(jaar, maand) { return jaar + '-' + ('0' + maand).slice(-2) + '-15'; }
@@ -5781,21 +5931,48 @@ var InvaarSlaper = (function () {
         var brief = naarBedrag(v.brief);
         if (brief === null)
             return { melding: 'Startkapitaal in uw brief: ' + GEEN_BEDRAG };
+        var stand = { eigen: false, rts: Q.STAND, dg: Q.DG };
+        if (v.stand === 'anders') {
+            if (String(v.dg).trim() === '')
+                return { melding: 'Vul de dekkingsgraad in van de datum die u koos, bijvoorbeeld 139,8.' };
+            var dg = dgUitTekst(v.dg);
+            if (dg === null)
+                return { melding: 'Dit is geen geldige dekkingsgraad. Vul een percentage in, bijvoorbeeld 139,8.' };
+            if (!Q.dgBruikbaar(dg)) {
+                return { melding: 'De calculator rekent met een dekkingsgraad van ' + getal(Q.DG_MIN * 100, 0) + '% tot ' + getal(Q.DG_MAX * 100, 0) + '%.' };
+            }
+            stand = { eigen: true, rts: v.rts, dg: dg };
+        }
+        var nieuwZonder = naarBedrag(v.nieuwZonder), nieuwMet = naarBedrag(v.nieuwMet), oudMet = naarBedrag(v.oudMet);
+        if (nieuwZonder === null)
+            return { melding: 'Nieuw pensioen zonder koopkracht: ' + GEEN_BEDRAG };
+        if (nieuwMet === null)
+            return { melding: 'Nieuw pensioen met koopkracht: ' + GEEN_BEDRAG };
+        if (oudMet === null)
+            return { melding: 'Huidig pensioen met koopkracht: ' + GEEN_BEDRAG };
         var code = Q.controleer(invoer);
         if (code === 'TE_OUD' || code === 'TE_JONG') {
             return { melding: 'Deze pagina is voor wie op 1 januari ' + PEILJAAR + ' ' + Q.JONGSTE + ' tot ' + Q.GRENS + ' jaar is.' };
         }
         if (code)
             return { melding: 'De calculator kan met de geboortedatum van uw partner niet rekenen.' };
-        return { invoer: invoer, brief: brief };
+        return { invoer: invoer, brief: brief, stand: stand, briefPensioen: { nieuwZonder: nieuwZonder, nieuwMet: nieuwMet, oudMet: oudMet } };
+    }
+    function tabelDgs(dg) {
+        var lijst = Q.DGS.slice();
+        if (!lijst.some(function (d) { return Math.abs(d - dg) < 1e-9; }))
+            lijst.push(dg);
+        return lijst.sort(function (a, b) { return a - b; });
     }
     var bewaard = { sleutel: null, uit: null };
-    function rekenVoor(invoer) {
-        var sleutel = JSON.stringify(invoer);
+    function rekenVoor(r) {
+        var sleutel = JSON.stringify([r.invoer, r.stand]);
         if (bewaard.sleutel !== sleutel) {
             var uit;
             try {
-                uit = Q.bereken(invoer, { dgs: Q.DGS });
+                var b = Q.bereken(r.invoer, { dgs: Q.DGS });
+                var u = r.stand.eigen ? Q.bereken(r.invoer, { stand: r.stand.rts, dg: r.stand.dg, dgs: tabelDgs(r.stand.dg) }) : b;
+                uit = { u: u, b: b };
             }
             catch (e) {
                 uit = null;
@@ -5804,6 +5981,37 @@ var InvaarSlaper = (function () {
         }
         return bewaard.uit;
     }
+    function pensioenGetallen(r, res) {
+        var u = res.u, b = res.b, bp = r.briefPensioen, n = b.jaren;
+        var kapBrief = r.brief > 0 ? r.brief : b.kapitaal;
+        var p = { prijsstijging: Q.PRIJSSTIJGING, uitBrief: false, past: true, rendementBrief: null, indexatieOud: null };
+        if (bp.nieuwZonder > 0 && bp.nieuwMet > 0) {
+            var pi = Math.pow(bp.nieuwZonder / bp.nieuwMet, 1 / n) - 1;
+            if (pi >= 0 && pi <= 0.06) {
+                p.prijsstijging = pi;
+                p.uitBrief = true;
+            }
+            else
+                p.past = false;
+        }
+        if (bp.nieuwZonder > 0)
+            p.rendementBrief = Q.rendementVoor(b, kapBrief, bp.nieuwZonder);
+        if (p.uitBrief && bp.oudMet > 0)
+            p.indexatieOud = (1 + p.prijsstijging) * Math.pow(bp.oudMet / r.invoer.pensioen, 1 / n) - 1;
+        p.gelijk = Q.rendementVoor(u, u.kapitaal, u.oud);
+        p.gelijkMetPrijs = (1 + p.gelijk) * (1 + p.prijsstijging) - 1;
+        return p;
+    }
+    function toestand() {
+        var r = lees();
+        if (r.melding)
+            return { melding: r.melding };
+        var res = rekenVoor(r);
+        if (!res || !isFinite(res.u.kapitaal) || !(res.u.kapitaal > 0))
+            return { melding: 'De calculator kan met deze invoer niet rekenen.' };
+        return { r: r, u: res.u, b: res.b, p: pensioenGetallen(r, res) };
+    }
+    function rendementNu(t) { return t.u.rente + v.over / 100; }
     function rij(id, naam, waarde, klasse) {
         return '<tr' + (klasse ? ' class="' + klasse + '"' : '') + '><th scope="row">' + esc(naam) + '</th><td id="' + id + '">' + esc(waarde) + '</td></tr>';
     }
@@ -5813,16 +6021,16 @@ var InvaarSlaper = (function () {
             return 'vrijwel gelijk';
         return 'de brief is ' + pct1(p) + (p > 0 ? ' hoger' : ' lager');
     }
-    var deelHref = null;
-    function uitkomst() {
-        deelHref = null;
-        var r = lees();
-        if (r.melding)
-            return '<div class="uitkomst" id="uit"><p class="uit-melding" id="uit-melding">' + esc(r.melding) + '</p></div>';
-        var u = rekenVoor(r.invoer);
-        if (!u || !isFinite(u.kapitaal) || !(u.kapitaal > 0)) {
-            return '<div class="uitkomst" id="uit"><p class="uit-melding" id="uit-melding">De calculator kan met deze invoer niet rekenen.</p></div>';
-        }
+    function anderZin(brief, berekend) {
+        var p = (berekend / brief - 1) * 100;
+        if (Math.abs(p) < 0.05)
+            return 'vrijwel gelijk aan de brief';
+        return pct1(p) + (p > 0 ? ' hoger' : ' lager') + ' dan in de brief';
+    }
+    function uitKapitaal(t) {
+        if (t.melding)
+            return '<div class="uitkomst" id="uit"><p class="uit-melding" id="uit-melding">' + esc(t.melding) + '</p></div>';
+        var r = t.r, u = t.u, eigen = r.stand.eigen;
         var regels = rij('uit-waarde', 'Waarde van uw oude pensioen', eur(u.waardeOud));
         if (u.aowExtra > 0.5)
             regels += rij('uit-aowextra', 'Extra verhoging van de AOW-compensatie', eur(u.aowExtra));
@@ -5830,37 +6038,254 @@ var InvaarSlaper = (function () {
             rij('uit-kapitaal', 'Berekend startkapitaal', eur(u.kapitaal), 'totaal');
         if (r.brief > 0) {
             regels += rij('uit-brief', 'Startkapitaal in uw brief', eur(r.brief)) +
-                rij('uit-verschil', 'Verschil', verschilZin(r.brief, u.kapitaal));
+                rij('uit-verschil', 'Verschil', eigen ? anderZin(r.brief, u.kapitaal) : verschilZin(r.brief, u.kapitaal));
         }
-        var tabel = Q.DGS.map(function (dg) {
-            var k = u.perDg[dg], eigen = dg === Q.DG;
-            return '<tr' + (eigen ? ' class="totaal"' : '') + '><th scope="row">' + esc(pct1(dg * 100) + (eigen ? ' (brief)' : '')) + '</th>' +
-                '<td>' + esc(eur(k)) + '</td><td>' + esc(eigen ? '' : pctTeken((k / u.kapitaal - 1) * 100)) + '</td></tr>';
+        regels += rij('uit-indexatie', 'Het kapitaal omgerekend naar indexatie', pctMin(u.indexatie * 100) + ' per jaar');
+        var tabel = tabelDgs(u.dg).map(function (dg) {
+            var k = u.perDg[dg], deze = Math.abs(dg - u.dg) < 1e-9;
+            return '<tr' + (deze ? ' class="totaal"' : '') + '><th scope="row">' + esc(pct1(dg * 100) + (deze ? (eigen ? ' (uw keuze)' : ' (brief)') : '')) + '</th>' +
+                '<td>' + esc(eur(k)) + '</td><td>' + esc(deze ? '' : pctTeken((k / u.kapitaal - 1) * 100)) + '</td>' +
+                '<td>' + esc(pctMin(u.indexatiePerDg[dg] * 100)) + '</td></tr>';
         }).join('');
-        deelHref = 'mailto:' + DEEL_ADRES + '?subject=' + encodeURIComponent('InvaarSlaper mijn resultaten') +
-            '&body=' + encodeURIComponent(deelBericht(r, u));
         return '<div class="uitkomst" id="uit">' +
             '<h2 class="slaper-kop" id="kop-berekend">Berekend <span class="slaper-bij" id="uit-dg">bij een dekkingsgraad van ' +
-            pct1(u.dg * 100) + '</span></h2>' +
+            pct1(u.dg * 100) + ' en de rente van ' + datumNl(u.stand) + '</span></h2>' +
             '<div class="tabel-wrap"><table class="data smal" id="tabel-kapitaal"><tbody>' + regels + '</tbody></table></div>' +
+            '<p class="noot" id="noot-indexatie">Omgerekend naar indexatie: de verhoging per jaar van uw oude pensioen, vanaf ' + PEILJAAR +
+            ' en levenslang, die evenveel waard is als dit kapitaal. Het getal beschrijft de waarde van het kapitaal. Het is geen ' +
+            'verhoging die u krijgt.</p>' +
             '<h2 class="slaper-kop" id="kop-dg">Bij een andere dekkingsgraad</h2>' +
-            '<div class="tabel-wrap"><table class="data smal" id="tabel-dg"><thead><tr><th scope="col">Dekkingsgraad</th>' +
-            '<th scope="col">Startkapitaal</th><th scope="col">Verschil</th></tr></thead><tbody>' + tabel + '</tbody></table></div>' +
+            '<div class="tabel-wrap"><table class="data smal" id="tabel-dg"><thead><tr><th scope="col">Dekkings\u00adgraad</th>' +
+            '<th scope="col">Startkapitaal</th><th scope="col">Verschil</th><th scope="col">Als indexatie</th></tr></thead><tbody>' +
+            tabel + '</tbody></table></div>' +
             '<p class="noot" id="noot-dg">Voor de definitieve omzetting telt de dekkingsgraad op 31 december 2026. ' +
-            'De tabel rekent met de rente van eind juli 2026; verandert de rente, dan verandert het kapitaal ook.</p>' +
-            '<div class="deel-blok" id="blok-delen"><p>Wilt u uw uitkomst delen met de maker van deze calculator? Met de uitkomsten van meer ' +
-            'deelnemers is te zien of de berekening klopt met de brieven. Met de knop opent uw e-mailprogramma een bericht. Daarin ' +
-            'staan uw geslacht en geboortemaand en -jaar en die van uw partner, de verhoudingen tussen de bedragen die u invulde, de ' +
-            'percentages van uw uitkomst en het tijdstip van de berekening. Er staan geen bedragen in. U ziet het bericht voordat ' +
+            'De tabel rekent met de rente van ' + datumNl(u.stand) + '; verandert de rente, dan verandert het kapitaal ook.</p></div>';
+    }
+    function pct0(fractie) { return getal(Math.round(Math.abs(fractie) * 100), 0) + '%'; }
+    function tijdZinnen(t, pad) {
+        var PL = Q.PENSIOENLEEFTIJD, zin;
+        if (pad.inhaal !== null && pad.inhaal < t.u.jaren - 1e-9) {
+            zin = 'Het oude pensioen haalt het nieuwe in als u ' + Math.floor(t.u.geval.x + pad.inhaal) + ' bent. Op uw ' + PL +
+                'e is het nieuwe pensioen ' + pct0(pad.einde) + ' lager dan het oude.';
+        }
+        else if (Math.abs(pad.einde) < 0.005) {
+            zin = 'Op uw ' + PL + 'e is het nieuwe pensioen vrijwel gelijk aan het oude.';
+        }
+        else {
+            zin = 'Op uw ' + PL + 'e is het nieuwe pensioen ' + pct0(pad.einde) + (pad.einde > 0 ? ' hoger' : ' lager') + ' dan het oude.';
+        }
+        return '<div class="tijd-kaart"><p class="tijd-zin" id="tijd-zin">' + esc(zin) + '</p>' +
+            '<p class="tijd-sub" id="tijd-start">' + (pad.start >= 0 ? 'Voorsprong' : 'Achterstand') + ' bij de start: ' + esc(pct0(pad.start)) +
+            '. Het oude pensioen stijgt hier met de prijzen, ' + esc(pct1(t.p.prijsstijging * 100)) + ' per jaar.</p></div>';
+    }
+    function tijdGrafiek(t, pad) {
+        var B = 640, L = 84, R = 52, T = 12, h = 190, asY = T + h, H = asY + 48, w = B - L - R;
+        var n = t.u.jaren, x0 = t.u.geval.x, laatste = pad.t.length - 1;
+        var min = Infinity, max = 0;
+        pad.t.forEach(function (_, i) { max = Math.max(max, pad.oud[i], pad.nieuw[i]); min = Math.min(min, pad.oud[i], pad.nieuw[i]); });
+        var stappen = [500, 1000, 2000, 2500, 5000, 10000, 20000, 25000, 50000, 100000, 200000, 250000, 500000, 1000000];
+        var stapY = 2000000, bodem = 0, top = 0;
+        for (var si = 0; si < stappen.length; si++) {
+            var b0 = Math.floor(min / stappen[si]) * stappen[si];
+            var t0 = Math.ceil((max + (max - min) * 0.04) / stappen[si]) * stappen[si];
+            if ((t0 - b0) / stappen[si] <= 5) {
+                stapY = stappen[si];
+                bodem = b0;
+                top = t0;
+                break;
+            }
+        }
+        if (!(top > bodem)) {
+            bodem = 0;
+            top = Math.ceil(max / stapY) * stapY || stapY;
+        }
+        var x = function (tijd) { return L + tijd / n * w; };
+        var y = function (b) { return asY - (b - bodem) / (top - bodem) * h; };
+        var lijn = function (reeks) {
+            return reeks.map(function (b, j) { return (j ? 'L' : 'M') + x(pad.t[j]).toFixed(1) + ' ' + y(b).toFixed(1); }).join(' ');
+        };
+        var s = '';
+        for (var bedrag = bodem; bedrag <= top + 1e-6; bedrag += stapY) {
+            s += '<line class="tg-rooster" x1="' + L + '" x2="' + (L + w) + '" y1="' + y(bedrag).toFixed(1) + '" y2="' + y(bedrag).toFixed(1) + '"/>' +
+                '<text class="tg-as" x="' + (L - 8) + '" y="' + (y(bedrag) + 5).toFixed(1) + '" text-anchor="end">' + esc(eur(bedrag)) + '</text>';
+        }
+        var stapX = n > 16 ? 5 : 2, PL = Q.PENSIOENLEEFTIJD;
+        var streep = function (a) {
+            var px = x(a - x0);
+            return '<line class="tg-streep" x1="' + px.toFixed(1) + '" x2="' + px.toFixed(1) + '" y1="' + asY + '" y2="' + (asY + 5) + '"/>' +
+                '<text class="tg-as" x="' + px.toFixed(1) + '" y="' + (asY + 22) + '" text-anchor="middle">' + a + '</text>';
+        };
+        for (var a = Math.ceil(x0 / stapX) * stapX; a <= PL - stapX * 0.6; a += stapX)
+            s += streep(a);
+        s += streep(PL) + '<text class="tg-as" x="' + L + '" y="' + (H - 4) + '">Uw leeftijd</text>';
+        var yo = y(pad.oud[laatste]), yn = y(pad.nieuw[laatste]);
+        if (Math.abs(yo - yn) < 16) {
+            if (yo > yn) {
+                yo += 8;
+                yn -= 8;
+            }
+            else {
+                yo -= 8;
+                yn += 8;
+            }
+        }
+        var mark = '';
+        if (pad.inhaal !== null && pad.inhaal > 0 && pad.inhaal < n - 1e-9) {
+            mark = '<line class="tg-inhaal" x1="' + x(pad.inhaal).toFixed(1) + '" x2="' + x(pad.inhaal).toFixed(1) + '" y1="' + T + '" y2="' + asY + '"/>' +
+                '<circle class="tg-punt" cx="' + x(pad.inhaal).toFixed(1) + '" cy="' + y(pad.oudOp(pad.inhaal)).toFixed(1) + '" r="5"/>';
+        }
+        return '<figure class="tijd-grafiek" id="tijd-grafiek">' +
+            '<svg viewBox="0 0 ' + B + ' ' + H + '" role="img" aria-labelledby="tg-titel">' +
+            '<title id="tg-titel">Pensioen op uw ' + PL + 'e, oud en nieuw, van nu tot uw ' + PL + 'e</title>' + s +
+            '<path class="tg-oud" d="' + lijn(pad.oud) + '"/>' +
+            '<path class="tg-nieuw" d="' + lijn(pad.nieuw) + '"/>' + mark +
+            '<text class="tg-naam" x="' + (L + w + 6) + '" y="' + (yo + 5).toFixed(1) + '">oud</text>' +
+            '<text class="tg-naam" x="' + (L + w + 6) + '" y="' + (yn + 5).toFixed(1) + '">nieuw</text>' +
+            '</svg><figcaption class="tijd-sub">Bruto per jaar, in euro\u2019s van dan: het pensioen op uw ' + PL +
+            'e waar u in dat jaar op staat.</figcaption></figure>';
+    }
+    function uitPensioen(t) {
+        if (t.melding)
+            return '<div id="uit-pensioen"></div>';
+        var r = t.r, u = t.u, p = t.p, bp = r.briefPensioen, R = rendementNu(t);
+        var groei = Math.pow(1 + p.prijsstijging, u.jaren);
+        var nieuw = Q.pensioenBij(u, u.kapitaal, R);
+        var pad = Q.paden(u, u.kapitaal, R, p.prijsstijging);
+        function regel(id, naam, dan, nu, klasse) {
+            return '<tr' + (klasse ? ' class="' + klasse + '"' : '') + '><th scope="row">' + esc(naam) + '</th><td id="' + id + '-dan">' + esc(eur(dan)) +
+                '</td><td id="' + id + '-nu">' + esc(eur(nu)) + '</td></tr>';
+        }
+        var h = '<div id="uit-pensioen">' +
+            '<p class="slaper-afdruk-zin" id="afdruk-zin">Gerekend met een overrendement van ' + esc(overTekst(v.over)) +
+            ' per jaar tot uw pensioen, boven de risicovrije rente van ' + esc(getal(u.rente * 100, 2)) + '%.</p>' +
+            tijdZinnen(t, pad) + tijdGrafiek(t, pad) +
+            '<div class="tabel-wrap"><table class="data smal" id="tabel-pensioen"><thead><tr><th scope="col">Pensioen op uw ' + Q.PENSIOENLEEFTIJD +
+            'e, per jaar</th><th scope="col">In euro\u2019s van dan</th><th scope="col">In koopkracht van nu</th></tr></thead><tbody>' +
+            regel('uit-nieuw', 'Nieuw pensioen bij ' + overTekst(v.over) + ' overrendement', nieuw, nieuw / groei, 'totaal') +
+            regel('uit-oud', 'Oud pensioen zonder indexatie', u.oud, u.oud / groei) +
+            regel('uit-oudprijs', 'Oud pensioen dat de prijzen bijhoudt', u.oud * groei, u.oud) +
+            '</tbody></table></div>' +
+            '<p id="uit-gelijk">Het nieuwe pensioen is gelijk aan het oude zonder indexatie bij een overrendement van <strong id="uit-gelijk-0">' +
+            esc(pctMin((p.gelijk - u.rente) * 100)) + '</strong> per jaar, en aan het oude dat de prijzen bijhoudt bij <strong id="uit-gelijk-prijs">' +
+            esc(pctMin((p.gelijkMetPrijs - u.rente) * 100)) + '</strong> per jaar.</p>';
+        if (!p.past) {
+            h += '<p class="uit-melding" id="uit-pastniet">De twee bedragen voor het nieuwe pensioen passen niet bij elkaar: het bedrag ' +
+                'zonder koopkracht hoort het hoogste te zijn. De pagina rekent daarom met een prijsstijging van ' +
+                esc(pct1(Q.PRIJSSTIJGING * 100)) + ' per jaar.</p>';
+        }
+        if (p.rendementBrief !== null || p.uitBrief) {
+            var regels = '';
+            if (p.rendementBrief !== null)
+                regels += rij('uit-overbrief', 'Overrendement tot uw ' + Q.PENSIOENLEEFTIJD + 'e', pctMin((p.rendementBrief - t.b.rente) * 100) + ' per jaar');
+            if (p.uitBrief)
+                regels += rij('uit-prijsstijging', 'Prijsstijging', pctMin(p.prijsstijging * 100) + ' per jaar');
+            if (p.indexatieOud !== null)
+                regels += rij('uit-indexatieoud', 'Indexatie in de huidige regeling', pctMin(p.indexatieOud * 100) + ' per jaar');
+            h += '<h3 class="slaper-kop3" id="kop-aanname">Wat de brief aanneemt</h3>' +
+                '<div class="tabel-wrap"><table class="data smal" id="tabel-aanname"><tbody>' + regels + '</tbody></table></div>';
+        }
+        h += '<p class="noot" id="noot-pensioen">De grafiek: tot uw ' + Q.PENSIOENLEEFTIJD + 'e wordt er niets uitbetaald. De lijnen laten ' +
+            'per jaar zien op welk pensioen op uw ' + Q.PENSIOENLEEFTIJD + 'e u dan staat. Oud is uw opgebouwde pensioen, dat met de prijzen ' +
+            'stijgt. Nieuw is het pensioen dat uw kapitaal van dat jaar geeft als het daarna alleen de risicovrije rente verdient. Een ' +
+            'vereenvoudiging: elk jaar hetzelfde overrendement en dezelfde prijsstijging. Het oude pensioen is uw pensioen in de huidige regeling' +
+            (r.invoer.aowc > 0 ? ' met de AOW-compensatie erbij' : '') + ': ' + esc(eur(u.oud)) + ' per jaar. De prijs van een pensioen op uw ' +
+            Q.PENSIOENLEEFTIJD + 'e is berekend met de rente van ' + datumNl(u.stand) +
+            (r.invoer.partner ? ', met een partnerpensioen van ' + getal(Q.PARTNER_NA * 100, 0) + '%' : '') + '. Het rendement is de risicovrije rente (' +
+            esc(getal(u.rente * 100, 2)) + '%) plus het overrendement. Prijsstijging: ' +
+            esc(pct1(p.prijsstijging * 100)) + ' per jaar, ' + (p.uitBrief ? 'uit uw brief' : 'aangenomen') + '.' +
+            (p.rendementBrief !== null ? ' Wat de brief aanneemt, is teruggerekend uit de bedragen van de brief; het staat er niet in.' : '') + '</p>';
+        return h + '</div>';
+    }
+    function schuifTekst(waarde) { return overTekst(waarde) + ' per jaar'; }
+    function pensioenInleiding(t) {
+        if (t.melding)
+            return '<p id="pensioen-inleiding"></p>';
+        return '<p id="pensioen-inleiding">Wat het kapitaal op uw ' + Q.PENSIOENLEEFTIJD + 'e aan pensioen geeft, hangt af van wat het tot die ' +
+            'tijd opbrengt. Overrendement is wat uw kapitaal per jaar meer of minder doet dan de risicovrije rente. Dat is hier ' +
+            esc(getal(t.u.rente * 100, 1)) + '%: de RTS van DNB van ' + datumNl(t.u.stand) + ', voor u equivalent. Kies het overrendement met de ' +
+            'schuif. Bij 0% verdient het kapitaal precies de risicovrije rente.</p>';
+    }
+    function blokPensioen(t) {
+        return '<div id="blok-pensioen"' + (t.melding ? ' hidden' : '') + '>' +
+            '<h2 class="slaper-kop" id="kop-pensioen">Uw pensioen op uw ' + Q.PENSIOENLEEFTIJD + 'e</h2>' +
+            pensioenInleiding(t) +
+            '<div class="slaper-schuif"><div class="tijd-schuif-kop"><label for="in-over">Overrendement tot uw pensioen</label>' +
+            '<output id="in-over-uit" for="in-over">' + esc(schuifTekst(v.over)) + '</output></div>' +
+            '<input type="range" class="tijd-schuif" id="in-over" data-schuif="over" min="' + OVER.min + '" max="' + OVER.max +
+            '" step="' + OVER.stap + '" value="' + v.over + '"></div>' +
+            uitPensioen(t) + '</div>';
+    }
+    var deelHref = null;
+    function uitDelen(t) {
+        deelHref = null;
+        if (t.melding)
+            return '<div id="uit-delen"></div>';
+        deelHref = 'mailto:' + DEEL_ADRES + '?subject=' + encodeURIComponent('InvaarSlaper mijn resultaten') +
+            '&body=' + encodeURIComponent(deelBericht(t));
+        return '<div id="uit-delen"><div class="deel-blok" id="blok-delen"><h3>Uw uitkomst afdrukken of delen</h3>' +
+            '<p>Met Afdrukken drukt u de uitkomst en uw gegevens af. In het afdrukvenster kunt u ook opslaan als pdf.</p>' +
+            '<p>Wilt u uw uitkomst delen met de maker van deze calculator? ' +
+            'Met de uitkomsten van meer deelnemers is te zien of de berekening klopt met de brieven. Met de knop opent uw e-mailprogramma een ' +
+            'bericht. Daarin staan uw geslacht en geboortemaand en -jaar en die van uw partner, de verhoudingen tussen de bedragen die u ' +
+            'invulde, de percentages van uw uitkomst en het tijdstip van de berekening. Er staan geen bedragen in. U ziet het bericht voordat ' +
             'u het verstuurt. U kunt het dan nog aanpassen of er eigen tekst aan toevoegen.</p>' +
-            '<p class="deel-knoppen"><a class="knop knop-tweede knop-mail" id="deel-mail">Deel uw uitkomst per e-mail' +
+            '<p class="deel-knoppen"><button type="button" class="knop" id="knop-afdrukken" data-afdruk="alles">Afdrukken</button>' +
+            '<a class="knop knop-tweede knop-mail" id="deel-mail">Deel uw uitkomst per e-mail' +
             '<span class="sr-only"> (opent uw e-mailprogramma)</span></a></p></div></div>';
     }
-    function deelBericht(r, u) {
-        var i = r.invoer, g = function (x) { return x === 'V' ? 'vrouw' : 'man'; };
+    function afdrukGegevens(t) {
+        if (t.melding)
+            return '<section class="afdruk-kop" id="afdruk-gegevens"></section>';
+        var r = t.r, i = r.invoer, u = t.u, p = t.p, bp = r.briefPensioen;
+        var regel = function (naam, waarde) { return '<tr><th scope="row">' + esc(naam) + '</th><td>' + esc(waarde) + '</td></tr>'; };
+        var g = function (x) { return x === 'V' ? 'Vrouw' : 'Man'; };
         var geboren = function (dob) { return MAANDEN[Number(dob.slice(5, 7)) - 1] + ' ' + dob.slice(0, 4); };
-        var deel = function (b) { return getal(b / i.pensioen * 100, 2) + '% van het pensioen'; };
-        var keer = function (b) { return getal(b / i.pensioen, 4) + ' keer het pensioen'; };
+        var of = function (b, leeg) { return b > 0 ? eurPrecies(b) : leeg; };
+        var rijen = regel('Geboren', geboren(i.dob)) + regel('Geslacht', g(i.g)) +
+            regel('Pensioen in de huidige regeling', eurPrecies(i.pensioen)) +
+            regel('AOW-compensatie', of(i.aowc, 'geen'));
+        if (i.partner) {
+            rijen += regel('Partner geboren', geboren(i.partner.dob)) + regel('Geslacht partner', g(i.partner.g)) +
+                regel('Opgebouwd partnerpensioen', eurPrecies(i.partner.levenslang)) +
+                regel('Opgebouwd tijdelijk partnerpensioen tot AOW-leeftijd', of(i.partner.totAow, 'geen')) +
+                regel('Opgebouwd tijdelijk partnerpensioen vanaf AOW-leeftijd', of(i.partner.vanafAow, 'geen'));
+        }
+        else {
+            rijen += regel('Partnerpensioen in uw brief', 'Nee');
+        }
+        rijen += regel('Startkapitaal in uw brief', of(r.brief, 'niet ingevuld')) +
+            regel('Gerekend met', (r.stand.eigen ? 'een andere stand' : 'de brief') + ': dekkingsgraad ' + pct1(u.dg * 100) +
+                ', rente (RTS van DNB) van ' + datumNl(u.stand)) +
+            regel('Nieuw pensioen zonder koopkracht', of(bp.nieuwZonder, 'niet ingevuld')) +
+            regel('Nieuw pensioen met koopkracht', of(bp.nieuwMet, 'niet ingevuld')) +
+            regel('Huidig pensioen met koopkracht', of(bp.oudMet, 'niet ingevuld')) +
+            regel('Overrendement tot uw pensioen', schuifTekst(v.over)) +
+            regel('Invaardatum', datumNl(K.CONFIG.invaardatum));
+        var aowJaren = Math.floor(Q.AOW_PARTNER), aowMaanden = Math.round((Q.AOW_PARTNER - aowJaren) * 12);
+        var uitgang = regel('Pensioenleeftijd', Q.PENSIOENLEEFTIJD + ' jaar') +
+            regel('RTS van DNB, ' + datumNl(u.stand) + ' (voor u equivalent)', getal(u.rente * 100, 3) + '%');
+        if (i.partner) {
+            uitgang += regel('Partnerpensioen na de pensioendatum', getal(Q.PARTNER_NA * 100, 0) + '% van het pensioen') +
+                regel('AOW-leeftijd van de partner', aowJaren + ' jaar' + (aowMaanden ? ' en ' + aowMaanden + (aowMaanden === 1 ? ' maand' : ' maanden') : ''));
+        }
+        if (i.aowc > 0)
+            uitgang += regel('Extra verhoging van de AOW-compensatie', getal(Q.EXTRA_AOWC * 100, 1) + '% per jaar');
+        uitgang += regel('Prijs van een euro pensioen op uw ' + Q.PENSIOENLEEFTIJD + 'e', '\u20ac' + NBSP + getal(u.prijs, 2)) +
+            regel('Prijsstijging', pct1(p.prijsstijging * 100) + ' per jaar, ' + (p.uitBrief ? 'uit uw brief' : 'aangenomen'));
+        return '<section class="afdruk-kop" id="afdruk-gegevens">' +
+            '<h2>De gegevens waarmee is gerekend</h2>' +
+            '<p>De bedragen komen uit uw brief met de eerste berekening van november 2026, bruto per jaar.' +
+            (r.stand.eigen ? ' De dekkingsgraad en de datum van de rente heeft u zelf gekozen.' : '') + '</p>' +
+            '<table class="data"><tbody>' + rijen + '</tbody></table>' +
+            '<div class="afdruk-uitgang"><h3 class="afdruk-soort">Waar de berekening van uitgaat</h3>' +
+            '<table class="data"><tbody>' + uitgang + '</tbody></table></div></section>';
+    }
+    function deelBericht(t) {
+        var r = t.r, i = r.invoer, b = t.b, u = t.u, p = t.p, bp = r.briefPensioen;
+        var g = function (x) { return x === 'V' ? 'vrouw' : 'man'; };
+        var geboren = function (dob) { return MAANDEN[Number(dob.slice(5, 7)) - 1] + ' ' + dob.slice(0, 4); };
+        var deel = function (bedrag) { return getal(bedrag / i.pensioen * 100, 2) + '% van het pensioen'; };
+        var keer = function (bedrag) { return getal(bedrag / i.pensioen, 4) + ' keer het pensioen'; };
         var nu = new Date(), twee = function (n) { return ('0' + n).slice(-2); };
         var regels = [
             'InvaarSlaper: mijn resultaten',
@@ -5879,20 +6304,42 @@ var InvaarSlaper = (function () {
             regels.push('Tijdelijk partnerpensioen vanaf AOW-leeftijd | ' + (i.partner.vanafAow > 0 ? deel(i.partner.vanafAow) : 'geen'));
         }
         regels.push('Startkapitaal in de brief | ' + (r.brief > 0 ? keer(r.brief) : 'niet ingevuld'));
+        regels.push('Nieuw pensioen zonder koopkracht | ' + (bp.nieuwZonder > 0 ? keer(bp.nieuwZonder) : 'niet ingevuld'));
+        regels.push('Nieuw pensioen met koopkracht | ' + (bp.nieuwMet > 0 ? keer(bp.nieuwMet) : 'niet ingevuld'));
+        regels.push('Huidig pensioen met koopkracht | ' + (bp.oudMet > 0 ? keer(bp.oudMet) : 'niet ingevuld'));
         regels.push('');
-        regels.push('BEREKEND bij een dekkingsgraad van ' + pct1(u.dg * 100) + ' en de RTS van ' + Q.STAND);
-        regels.push('Startkapitaal | ' + keer(u.kapitaal));
-        regels.push('Brief ten opzichte van berekend | ' + (r.brief > 0 ? pctTeken((r.brief / u.kapitaal - 1) * 100, 2) : 'niet ingevuld'));
-        regels.push('Waarde van het oude pensioen | ' + getal(u.waardeOud / u.kapitaal * 100, 2) + '% van het berekende kapitaal');
-        regels.push('Extra verhoging AOW-compensatie | ' + getal(u.aowExtra / u.kapitaal * 100, 2) + '% van het berekende kapitaal');
-        regels.push('Deel van de buffer | ' + getal(u.buffer / u.kapitaal * 100, 2) + '% van het berekende kapitaal');
+        regels.push('BEREKEND bij een dekkingsgraad van ' + pct1(b.dg * 100) + ' en de RTS van ' + Q.STAND);
+        regels.push('Startkapitaal | ' + keer(b.kapitaal));
+        regels.push('Brief ten opzichte van berekend | ' + (r.brief > 0 ? pctTeken((r.brief / b.kapitaal - 1) * 100, 2) : 'niet ingevuld'));
+        regels.push('Waarde van het oude pensioen | ' + getal(b.waardeOud / b.kapitaal * 100, 2) + '% van het berekende kapitaal');
+        regels.push('Extra verhoging AOW-compensatie | ' + getal(b.aowExtra / b.kapitaal * 100, 2) + '% van het berekende kapitaal');
+        regels.push('Deel van de buffer | ' + getal(b.buffer / b.kapitaal * 100, 2) + '% van het berekende kapitaal');
+        regels.push('Omgerekend naar indexatie | ' + pctMin(b.indexatie * 100, 2) + ' per jaar');
         Q.DGS.forEach(function (dg) {
-            if (dg !== u.dg)
-                regels.push('Bij dekkingsgraad ' + pct1(dg * 100) + ' | ' + pctTeken((u.perDg[dg] / u.kapitaal - 1) * 100, 2));
+            if (dg !== b.dg)
+                regels.push('Bij dekkingsgraad ' + pct1(dg * 100) + ' | ' + pctTeken((b.perDg[dg] / b.kapitaal - 1) * 100, 2));
         });
+        if (r.stand.eigen) {
+            regels.push('');
+            regels.push('BIJ EEN ANDERE STAND: dekkingsgraad ' + pct1(u.dg * 100) + ' en de RTS van ' + u.stand);
+            regels.push('Startkapitaal | ' + keer(u.kapitaal));
+            regels.push('Ten opzichte van de brief | ' + (r.brief > 0 ? pctTeken((u.kapitaal / r.brief - 1) * 100, 2) : 'niet ingevuld'));
+            regels.push('Omgerekend naar indexatie | ' + pctMin(u.indexatie * 100, 2) + ' per jaar');
+            regels.push('Rekenrente bij deze RTS | ' + getal(u.rente * 100, 3) + '%');
+        }
+        regels.push('');
+        regels.push('HET PENSIOEN OP ' + Q.PENSIOENLEEFTIJD + ' (stand van de brief)');
+        regels.push('Jaren tot het pensioen | ' + getal(b.jaren, 2));
+        regels.push('Prijs van een euro pensioen | ' + getal(b.prijs, 3));
+        regels.push('Rendement volgens de brief | ' + (p.rendementBrief !== null ? pctMin(p.rendementBrief * 100, 2) + ' per jaar' : 'niet te berekenen'));
+        regels.push('Overrendement volgens de brief | ' + (p.rendementBrief !== null ? pctMin((p.rendementBrief - b.rente) * 100, 2) + ' per jaar' : 'niet te berekenen'));
+        regels.push('Prijsstijging volgens de brief | ' + (p.uitBrief ? pctMin(p.prijsstijging * 100, 2) + ' per jaar' : 'niet te berekenen'));
+        regels.push('Indexatie huidige regeling volgens de brief | ' + (p.indexatieOud !== null ? pctMin(p.indexatieOud * 100, 2) + ' per jaar' : 'niet te berekenen'));
+        regels.push('Rendement om het oude pensioen te halen | ' + pctMin(Q.rendementVoor(b, b.kapitaal, b.oud) * 100, 2) + ' per jaar');
+        regels.push('Overrendement om het oude pensioen te halen | ' + pctMin((Q.rendementVoor(b, b.kapitaal, b.oud) - b.rente) * 100, 2) + ' per jaar');
         regels.push('');
         regels.push('REKENINSTELLINGEN VAN DEZE VERSIE');
-        regels.push('Rekenrente | ' + getal(u.rente * 100, 3) + '%');
+        regels.push('Rekenrente bij deze RTS | ' + getal(b.rente * 100, 3) + '%');
         regels.push('Pensioenleeftijd | ' + Q.PENSIOENLEEFTIJD + ' jaar');
         regels.push('Partnerpensioen na de pensioendatum | ' + getal(Q.PARTNER_NA * 100, 0) + '% van het pensioen');
         regels.push('AOW-leeftijd van de partner | ' + getal(Q.AOW_PARTNER, 2) + ' jaar');
@@ -5900,12 +6347,13 @@ var InvaarSlaper = (function () {
         return regels.join('\r\n');
     }
     function hoofd() {
+        var t = toestand();
         return '<section class="kaart"><p class="kaart-intro" id="inleiding">Deze pagina is voor wie pensioen bij ' +
             esc(K.CONFIG.shortLabel) + ' heeft opgebouwd, daar geen pensioen meer opbouwt en op 1 januari ' + PEILJAAR + ' jonger dan ' + Q.GRENS +
             ' is. De brief van november 2026 (\u201cEen eerste berekening van uw verwachte pensioen in de nieuwe pensioenregeling\u201d) ' +
-            'noemt het kapitaal waarmee u op 1 januari ' + PEILJAAR + ' start. Hier rekent u dat kapitaal na met de bedragen uit die brief. ' +
-            'Alle bedragen zijn bruto per jaar, zoals in de brief.</p>' +
-            formulier() + uitkomst() +
+            'noemt het kapitaal waarmee u op 1 januari ' + PEILJAAR + ' start. Hier rekent u dat kapitaal na met de bedragen uit die brief, ' +
+            'en ziet u wat het op uw ' + Q.PENSIOENLEEFTIJD + 'e aan pensioen kan geven. Alle bedragen zijn bruto per jaar, zoals in de brief.</p>' +
+            formulier() + uitKapitaal(t) + blokPensioen(t) + uitDelen(t) + afdrukGegevens(t) +
             '<div class="paar knoppen-onder">' +
             '<button type="button" class="keuzeknop" id="knop-uitleg" data-scherm="uitleg">Uitleg</button></div></section>';
     }
@@ -5914,23 +6362,51 @@ var InvaarSlaper = (function () {
         var aowLeeftijd = aowJaren + ' jaar' + (aowMaanden ? ' en ' + aowMaanden + (aowMaanden === 1 ? ' maand' : ' maanden') : '');
         var alineas = [
             'InvaarSlaper is voor wie pensioen bij ' + K.CONFIG.shortLabel + ' heeft opgebouwd, daar geen pensioen meer opbouwt en nog ' +
-                'niet met pensioen is. De pagina rekent het startkapitaal uit de brief van november 2026 na. De pagina geeft geen oordeel.',
+                'niet met pensioen is. De pagina rekent het startkapitaal uit de brief van november 2026 na, en laat zien wat dat kapitaal ' +
+                'op uw ' + Q.PENSIOENLEEFTIJD + 'e aan pensioen kan geven. De pagina geeft geen oordeel.',
             'Hoe het kapitaal is berekend. Het fonds zet het pensioen dat u heeft opgebouwd om in een kapitaal, en verdeelt daarbij ' +
                 'zijn buffer. Deze pagina volgt de standaardmethode, dezelfde als de InvaarVergelijker gebruikt voor wie al pensioen ' +
                 'ontvangt. Uw kapitaal bestaat uit twee delen: de waarde van uw oude pensioen en uw deel van de buffer.',
             'De waarde van uw oude pensioen. Dat is wat alle betalingen die u en uw partner naar verwachting krijgen vandaag waard ' +
-                'zijn, met de rente van eind juli 2026 en de levensverwachting waarmee het fonds rekent.',
+                'zijn, met de rente van de gekozen datum en de levensverwachting waarmee het fonds rekent.',
             'Uw deel van de buffer. De buffer wordt verdeeld naar de waarde van elke betaling en de tijd tot die betaling. Wie nog ' +
                 'lang op zijn pensioen wacht, krijgt daardoor naar verhouding meer dan wie al pensioen ontvangt.',
-            'De dekkingsgraad. De brief rekent met de dekkingsgraad van eind juli 2026, ' + pct1(Q.DG * 100) + '. Voor de definitieve ' +
-                'omzetting telt de dekkingsgraad op 31 december 2026. De tabel laat zien wat het kapitaal bij een andere dekkingsgraad ' +
-                'zou zijn, bij dezelfde rente.',
-            'Waar deze pagina van uitgaat. Uw pensioen en uw AOW-compensatie gaan in op ' + Q.PENSIOENLEEFTIJD + ' jaar. Overlijdt u ' +
+            'Omgerekend naar indexatie. Het kapitaal is evenveel waard als uw oude pensioen dat elk jaar met dit percentage stijgt, ' +
+                'vanaf ' + PEILJAAR + ' en zolang het wordt uitbetaald. Zo is een groot bedrag te vergelijken met de prijsstijging, en met wat ' +
+                'iemand krijgt die al pensioen ontvangt. Het is een andere manier om hetzelfde kapitaal te beschrijven, geen verhoging die u krijgt.',
+            'De dekkingsgraad en de rente. De brief rekent met de dekkingsgraad en de rente van eind juli 2026 (' + pct1(Q.DG * 100) +
+                '). Voor de definitieve omzetting tellen die van 31 december 2026. Met \u2018Andere stand\u2019 kiest u de rente van een ander ' +
+                'maandeinde en vult u de dekkingsgraad van die datum in. Een hogere rente maakt de waarde van uw oude pensioen lager; ' +
+                'meestal is de dekkingsgraad dan hoger. Vul daarom de twee van dezelfde datum in.',
+            'Waar de berekening van het kapitaal van uitgaat. Uw pensioen en uw AOW-compensatie gaan in op ' + Q.PENSIOENLEEFTIJD + ' jaar. Overlijdt u ' +
                 'voor die tijd, dan krijgt uw partner het opgebouwde partnerpensioen; het tijdelijke deel loopt tot uw partner ' +
                 aowLeeftijd + ' is. Overlijdt u daarna, dan is het partnerpensioen ' + getal(Q.PARTNER_NA * 100, 0) + '% van uw ' +
                 'pensioen. De AOW-compensatie krijgt een extra verhoging van ' + getal(Q.EXTRA_AOWC * 100, 1) + '% per jaar.',
-            'Wat deze pagina niet doet. Zij berekent niet welk pensioen u later uit het kapitaal krijgt. Dat hangt af van het ' +
-                'rendement tot uw pensioendatum en van de rente op dat moment.'
+            'De risicovrije rente. Pensioenfondsen rekenen met de risicovrije rente. Die komt uit de rentetermijnstructuur (RTS) van ' +
+                'De Nederlandsche Bank (DNB). De RTS geeft voor elke looptijd een rente. De pagina rekent die om naar \u00e9\u00e9n rente, ' +
+                'die voor uw betalingen dezelfde waarde geeft als de RTS: voor u equivalent. Zij verschilt daarom per persoon en per datum. ' +
+                'Risicovrij betekent: zonder beleggingsrisico. Wie belegt, bijvoorbeeld in aandelen, verwacht meer dan die rente. Maar dat is ' +
+                'niet zeker: het kan ook minder worden. Dat verschil is het overrendement.',
+            'Uw pensioen op uw ' + Q.PENSIOENLEEFTIJD + 'e. Het kapitaal wordt tot uw pensioen belegd. Wat het dan aan pensioen geeft, ' +
+                'hangt af van wat het tot die tijd opbrengt en van de prijs van een pensioen op dat moment. Met de schuif kiest u het ' +
+                'overrendement: wat het kapitaal per jaar meer of minder doet dan de risicovrije rente. Bij 0% verdient het kapitaal precies de ' +
+                'risicovrije rente; het nieuwe pensioen is dan het oude pensioen met uw deel van de buffer erbij, zonder winst of verlies op beleggen. ' +
+                'In het overrendement zit alles wat het kapitaal doet groeien of krimpen. De prijs berekent de pagina met de risicovrije rente van nu, de ' +
+                'levensverwachting van het fonds' + ' en een partnerpensioen van ' + getal(Q.PARTNER_NA * 100, 0) + '%. Is de rente over een ' +
+                'aantal jaren lager dan nu, dan is een pensioen duurder en valt het lager uit; is zij hoger, dan valt het hoger uit.',
+            'De grafiek. Tot uw ' + Q.PENSIOENLEEFTIJD + 'e wordt er niets uitbetaald. De twee lijnen laten daarom per jaar zien op welk ' +
+                'pensioen op uw ' + Q.PENSIOENLEEFTIJD + 'e u dan staat, in euro\u2019s van dan. De lijn \u2018oud\u2019 is uw opgebouwde pensioen, ' +
+                'dat elk jaar met de prijzen stijgt. De lijn \u2018nieuw\u2019 is het pensioen dat uw kapitaal van dat jaar geeft als het daarna ' +
+                'alleen de risicovrije rente verdient: zonder overrendement loopt zij vlak, met overrendement loopt zij op of af. De ' +
+                'voorsprong bij de start is uw deel van de buffer. Het is een vereenvoudiging: elk jaar hetzelfde overrendement en dezelfde ' +
+                'prijsstijging; in werkelijkheid schommelt het kapitaal.',
+            'In koopkracht van nu. Een bedrag op uw ' + Q.PENSIOENLEEFTIJD + 'e is minder waard dan hetzelfde bedrag vandaag, omdat de ' +
+                'prijzen stijgen. De pagina rekent met de prijsstijging die uit uw brief volgt, of met ' + pct1(Q.PRIJSSTIJGING * 100) +
+                ' per jaar als u de bedragen niet invult. Het oude pensioen staat er twee keer: zonder indexatie, en als het de prijzen ' +
+                'had bijgehouden.',
+            'Wat de brief aanneemt. De brief noemt een verwacht pensioen, niet het rendement of de prijsstijging waarmee is gerekend. ' +
+                'De pagina rekent die terug uit de bedragen van de brief. Het fonds rekent zelf met een groot aantal scenario\u2019s; het ' +
+                'teruggerekende overrendement is het ene getal dat op hetzelfde pensioen uitkomt.'
         ];
         return '<section class="kaart"><h2 id="pagina-kop" tabindex="-1">Uitleg</h2><div class="lange-tekst">' +
             alineas.map(function (a) { return '<p>' + esc(a) + '</p>'; }).join('') + '</div>' +
@@ -6024,20 +6500,32 @@ var InvaarSlaper = (function () {
                 el.focus();
         }
     }
-    function alleenUitkomst() {
-        var oud = document.getElementById('uit');
+    function vervang(id, html) {
+        var oud = document.getElementById(id);
         if (!oud)
             return;
         var doos = document.createElement('div');
-        doos.innerHTML = uitkomst();
+        doos.innerHTML = html;
         oud.parentNode.replaceChild(doos.firstChild, oud);
+    }
+    function ververs() {
+        var t = toestand();
+        vervang('uit', uitKapitaal(t));
+        var blok = document.getElementById('blok-pensioen');
+        if (blok) {
+            blok.hidden = !!t.melding;
+        }
+        vervang('pensioen-inleiding', pensioenInleiding(t));
+        vervang('uit-pensioen', uitPensioen(t));
+        vervang('uit-delen', uitDelen(t));
+        vervang('afdruk-gegevens', afdrukGegevens(t));
         zetDeelLink();
     }
     var wacht = null;
     function straks() {
         if (wacht)
             clearTimeout(wacht);
-        wacht = setTimeout(function () { wacht = null; alleenUitkomst(); }, 400);
+        wacht = setTimeout(function () { wacht = null; ververs(); }, 400);
     }
     document.addEventListener('click', function (e) {
         var s = e.target.closest ? e.target.closest('button[data-scherm]') : null;
@@ -6047,6 +6535,10 @@ var InvaarSlaper = (function () {
             v.scherm = s.getAttribute('data-scherm');
             teken(v.scherm === 'hoofd' ? terugNaar : 'pagina-kop');
             window.scrollTo(0, 0);
+            return;
+        }
+        if (e.target.closest && e.target.closest('[data-afdruk]')) {
+            window.print();
             return;
         }
         var k = e.target.closest ? e.target.closest('button[data-veld]') : null;
@@ -6060,10 +6552,21 @@ var InvaarSlaper = (function () {
         if (!veld || el.tagName !== 'SELECT')
             return;
         v[veld] = el.value;
-        alleenUitkomst();
+        ververs();
     });
     app.addEventListener('input', function (e) {
-        var el = e.target, veld = el.getAttribute && el.getAttribute('data-veld');
+        var el = e.target;
+        if (el.getAttribute && el.getAttribute('data-schuif') === 'over') {
+            v.over = Number(el.value);
+            var uit = document.getElementById('in-over-uit');
+            if (uit)
+                uit.textContent = schuifTekst(v.over);
+            var t = toestand();
+            vervang('uit-pensioen', uitPensioen(t));
+            vervang('afdruk-gegevens', afdrukGegevens(t));
+            return;
+        }
+        var veld = el.getAttribute && el.getAttribute('data-veld');
         if (!veld || el.tagName !== 'INPUT')
             return;
         v[veld] = el.value;
