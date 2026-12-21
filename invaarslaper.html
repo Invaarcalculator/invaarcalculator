@@ -740,7 +740,7 @@ table.data td .uw {
         <p class="voet-meta">
       <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0<span class="uit" aria-hidden="true">&#8599;</span><span class="sr-only"> (opent in een nieuw tabblad)</span></a>
       &middot; <a href="mailto:hans@invaarcalculator.nl">Contact<span class="sr-only"> (opent uw e-mailprogramma)</span></a>
-      &middot; <span id="voet-release">Release 0.2.5</span>
+      &middot; <span id="voet-release">Release 0.2.6</span>
     </p>
   </div>
 </footer>
@@ -5545,7 +5545,7 @@ var InvaarSlaper = (function () {
                         aow[k] = gv.aowc * groei * pD / M;
                 }
                 if (p && ak.alle[k] > 0) {
-                    var voor = p.levenslang + (t <= p.tAow + 1e-9 ? p.totAow : p.vanafAow);
+                    var voor = p.levenslang + (t <= p.tAow + 1e-9 ? p.totAow : p.vanafAow * groei);
                     if (o.partnerNa !== 'opgebouwd' && k > kIn) {
                         partner[k] = (ak.eerder[k] * voor + (ak.alle[k] - ak.eerder[k]) * o.partnerNa * (gv.pensioen + gv.aowc * groei)) / M;
                     }
@@ -5710,7 +5710,7 @@ var InvaarSlaper = (function () {
             var met = betalingen(gv, o), cMet = som(met);
             var r = o.rente !== undefined ? Math.round(o.rente * PER) / PER : gelijkeRente(cMet, o.stand);
             var kern = uitKern(r, dgs), op = 1 + kern.rho;
-            var heeftExtra = gv.aowc > 0 && o.extraAowc !== 0;
+            var heeftExtra = (gv.aowc > 0 || (gv.partner && gv.partner.vanafAow > 0)) && o.extraAowc !== 0;
             var kaal = heeftExtra ? betalingen(gv, Object.assign({}, o, { extraAowc: 0 })) : met;
             var cKaal = heeftExtra ? som(kaal) : cMet;
             var kv = op * vlak(cKaal, r), cw = op * gewogen(cKaal, r);
@@ -5771,7 +5771,7 @@ var InvaarSlaper = (function () {
 <script>
 (function () {
     'use strict';
-    var VERSIE = '0.2.5';
+    var VERSIE = '0.2.6';
     var K = Rekenkern;
     var Z = InvaarRente.maak(K);
     var Q = InvaarSlaper.maak(K, Z);
@@ -5887,7 +5887,8 @@ var InvaarSlaper = (function () {
                 bedragVak('in-npl', 'npL', 'Opgebouwd partnerpensioen', 'In de bijlage, onder \u2018Als u overlijdt, krijgt uw partner\u2019, bij \u2018Partnerpensioen op basis van uw ' +
                     'opbouw in de huidige pensioenregeling\u2019. Daar staat een lijstje; dit is de eerste regel, niet het totaal.') +
                 bedragVak('in-npt', 'npT', 'Opgebouwd tijdelijk partnerpensioen tot AOW-leeftijd', 'De tweede regel van hetzelfde lijstje. Staat die regel niet in uw brief, laat het veld dan leeg.') +
-                bedragVak('in-npu', 'npU', 'Opgebouwd tijdelijk partnerpensioen vanaf AOW-leeftijd', 'De derde regel van hetzelfde lijstje. Staat die regel niet in uw brief, laat het veld dan leeg.');
+                bedragVak('in-npu', 'npU', 'Opgebouwd tijdelijk partnerpensioen vanaf AOW-leeftijd', 'De derde regel van hetzelfde lijstje. De pagina rekent dit als AOW-compensatie voor uw partner: het gaat in op de ' +
+                    'AOW-leeftijd van uw partner en loopt levenslang. Staat die regel niet in uw brief, laat het veld dan leeg.');
         }
         h += bedragVak('in-brief', 'brief', 'Startkapitaal in uw brief', 'Onderaan de eerste bladzijde: \u2018Het verwachte kapitaal waarmee u op 1 januari ' + PEILJAAR + ' start, bedraagt \u20ac \u2026\u2019.');
         h += knoppen('in-stand', 'stand', 'Reken met', [['brief', 'De brief'], ['anders', 'Andere stand']], 'De brief rekent met de rente en de dekkingsgraad van ' + datumNl(Q.STAND) + '. Voor de definitieve omzetting tellen die van ' +
@@ -6303,7 +6304,7 @@ var InvaarSlaper = (function () {
             uitgang += regel('Partnerpensioen na de pensioendatum', getal(Q.PARTNER_NA * 100, 0) + '% van het pensioen') +
                 regel('AOW-leeftijd van de partner', aowJaren + ' jaar' + (aowMaanden ? ' en ' + aowMaanden + (aowMaanden === 1 ? ' maand' : ' maanden') : ''));
         }
-        if (i.aowc > 0)
+        if (i.aowc > 0 || (i.partner && i.partner.vanafAow > 0))
             uitgang += regel('Extra verhoging van de AOW-compensatie', getal(Q.EXTRA_AOWC * 100, 1) + '% per jaar');
         uitgang += regel('Prijs van een euro pensioen op uw ' + Q.PENSIOENLEEFTIJD + 'e', '\u20ac' + NBSP + getal(u.prijs, 2)) +
             regel('Prijsstijging', pct1(p.prijsstijging * 100) + ' per jaar, ' + BRON[p.bron]);
@@ -6416,7 +6417,9 @@ var InvaarSlaper = (function () {
             'Waar de berekening van het kapitaal van uitgaat. Uw pensioen en uw AOW-compensatie gaan in op ' + Q.PENSIOENLEEFTIJD + ' jaar. Overlijdt u ' +
                 'voor die tijd, dan krijgt uw partner het opgebouwde partnerpensioen; het tijdelijke deel loopt tot uw partner ' +
                 aowLeeftijd + ' is. Overlijdt u daarna, dan is het partnerpensioen ' + getal(Q.PARTNER_NA * 100, 0) + '% van uw ' +
-                'pensioen. De AOW-compensatie krijgt een extra verhoging van ' + getal(Q.EXTRA_AOWC * 100, 1) + '% per jaar.',
+                'pensioen. De AOW-compensatie krijgt een extra verhoging van ' + getal(Q.EXTRA_AOWC * 100, 1) + '% per jaar. Het tijdelijke ' +
+                'partnerpensioen vanaf de AOW-leeftijd rekent de pagina als AOW-compensatie voor uw partner: het loopt levenslang en krijgt ' +
+                'dezelfde extra verhoging. De brief noemt het niet zo.',
             'De risicovrije rente. Pensioenfondsen rekenen met de risicovrije rente. Die komt uit de rentetermijnstructuur (RTS) van ' +
                 'De Nederlandsche Bank (DNB). De RTS geeft voor elke looptijd een rente. De pagina rekent die om naar \u00e9\u00e9n rente, ' +
                 'die voor uw betalingen dezelfde waarde geeft als de RTS: voor u equivalent. Zij verschilt daarom per persoon en per datum. ' +
