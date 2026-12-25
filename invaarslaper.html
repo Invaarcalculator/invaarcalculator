@@ -698,7 +698,7 @@ table.data.smal th, table.data.smal td { padding: 0.5rem 0.6rem; }
         <p class="voet-meta">
       <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0<span class="uit" aria-hidden="true">&#8599;</span><span class="sr-only"> (opent in een nieuw tabblad)</span></a>
       &middot; <a href="mailto:hans@invaarcalculator.nl">Contact<span class="sr-only"> (opent uw e-mailprogramma)</span></a>
-      &middot; <span id="voet-release">Release 0.3.3</span>
+      &middot; <span id="voet-release">Release 0.4.0</span>
     </p>
   </div>
 </footer>
@@ -5424,7 +5424,10 @@ var InvaarSlaper = (function () {
         var JAAR_GESLOTEN = 2013;
         var GRENS = PENSIOENLEEFTIJD, JONGSTE = 18;
         var AOW_PARTNER = 67.25;
-        var PARTNER_NA = 0.70;
+        var PARTNER_NA = 'opgebouwd';
+        var PARTNER_NIEUW = 0.70;
+        var PARTNER_VERSCHIL = 3;
+        var PARTNER_GESLACHT = 'V';
         var EXTRA_AOWC = C.indexatiemethode.extraAowc;
         var PRIJSSTIJGING = 0.02;
         var DG_MIN = Math.min.apply(null, C.staffel.map(function (t) { return t.dgVanaf; }));
@@ -5601,7 +5604,8 @@ var InvaarSlaper = (function () {
                 return null;
             var a0 = Math.floor(gv.x), fa = gv.x - a0;
             var p = gv.partner, b0 = p ? Math.floor(p.x) : 0, fb = p ? p.x - b0 : 0;
-            var aandeel = !p ? 0 : o.partnerNa === 'opgebouwd' ? (p.levenslang + p.vanafAow) / (gv.pensioen + gv.aowc) : o.partnerNa;
+            var pp = o.partnerPrijs !== undefined ? o.partnerPrijs : PARTNER_NIEUW;
+            var aandeel = !p ? 0 : pp === 'opgebouwd' ? (p.levenslang + p.vanafAow) / (gv.pensioen + gv.aowc) : pp;
             var som = 0;
             [[a0, b0, (1 - fa) * (1 - fb)], [a0 + 1, b0, fa * (1 - fb)], [a0, b0 + 1, (1 - fa) * fb], [a0 + 1, b0 + 1, fa * fb]].forEach(function (h) {
                 if (!(h[2] > 0))
@@ -5646,8 +5650,9 @@ var InvaarSlaper = (function () {
             var gv = { x: o.leeftijd !== undefined ? o.leeftijd : leeftijd(invoer.dob), g: invoer.g,
                 pensioen: invoer.pensioen, aowc: invoer.aowc || 0, partner: null };
             if (invoer.partner) {
-                var p = invoer.partner, xp = o.leeftijdPartner !== undefined ? o.leeftijdPartner : leeftijd(p.dob);
-                gv.partner = { x: xp, g: p.g, levenslang: p.levenslang || 0, totAow: p.totAow || 0, vanafAow: p.vanafAow || 0,
+                var p = invoer.partner, werkelijk = o.partner === 'werkelijk';
+                var xp = o.leeftijdPartner !== undefined ? o.leeftijdPartner : werkelijk ? leeftijd(p.dob) : gv.x - PARTNER_VERSCHIL;
+                gv.partner = { x: xp, g: werkelijk ? p.g : PARTNER_GESLACHT, levenslang: p.levenslang || 0, totAow: p.totAow || 0, vanafAow: p.vanafAow || 0,
                     tAow: Math.max(0, (o.aowPartner !== undefined ? o.aowPartner : AOW_PARTNER) - xp) };
             }
             return gv;
@@ -5702,7 +5707,7 @@ var InvaarSlaper = (function () {
         }
         function bereken(invoer, opties) {
             var rg = regeling(invoer);
-            var o = Object.assign({ stand: STAND, pensioenleeftijd: rg.pensioenleeftijd, partnerNa: PARTNER_NA,
+            var o = Object.assign({ stand: STAND, pensioenleeftijd: rg.pensioenleeftijd, partnerNa: PARTNER_NA, partnerPrijs: PARTNER_NIEUW, partner: 'aangenomen',
                 extraAowc: EXTRA_AOWC, extraPensioen: 0 }, opties || {});
             if (o.aowcLeeftijd === undefined)
                 o.aowcLeeftijd = o.pensioenleeftijd === null ? null : Math.max(o.pensioenleeftijd, AOWC_VROEGST);
@@ -5770,7 +5775,8 @@ var InvaarSlaper = (function () {
             DG: DG, DGS: DGS, STAND: STAND, STANDEN: Z.curve.standen.slice(), PENSIOENLEEFTIJD: PENSIOENLEEFTIJD, GRENS: GRENS, JONGSTE: JONGSTE,
             PENSIOENLEEFTIJD_OUD: PENSIOENLEEFTIJD_OUD, PENSIOENLEEFTIJD_IV: PENSIOENLEEFTIJD_IV, AOWC_VROEGST: AOWC_VROEGST, JAAR_OMZETTING: JAAR_OMZETTING, JAAR_REGLEMENT_V: JAAR_REGLEMENT_V,
             JAAR_GESLOTEN: JAAR_GESLOTEN, regeling: regeling, controleerDienst: controleerDienst,
-            AOW_PARTNER: AOW_PARTNER, PARTNER_NA: PARTNER_NA, EXTRA_AOWC: EXTRA_AOWC, PRIJSSTIJGING: PRIJSSTIJGING,
+            AOW_PARTNER: AOW_PARTNER, PARTNER_NA: PARTNER_NA, PARTNER_NIEUW: PARTNER_NIEUW, PARTNER_VERSCHIL: PARTNER_VERSCHIL,
+            PARTNER_GESLACHT: PARTNER_GESLACHT, EXTRA_AOWC: EXTRA_AOWC, PRIJSSTIJGING: PRIJSSTIJGING,
             DG_MIN: DG_MIN, DG_MAX: DG_MAX, dgBruikbaar: dgBruikbaar,
             leeftijd: leeftijd, controleer: controleer, geval: geval, bereken: bereken,
             pensioenBij: pensioenBij, rendementVoor: rendementVoor, paden: paden,
@@ -5784,7 +5790,7 @@ var InvaarSlaper = (function () {
 <script>
 (function () {
     'use strict';
-    var VERSIE = '0.3.3';
+    var VERSIE = '0.4.0';
     var K = Rekenkern;
     var Z = InvaarRente.maak(K);
     var Q = InvaarSlaper.maak(K, Z);
@@ -6021,6 +6027,10 @@ var InvaarSlaper = (function () {
                 var b = Q.bereken(r.invoer, { dgs: Q.DGS });
                 var u = r.stand.eigen ? Q.bereken(r.invoer, { stand: r.stand.rts, dg: r.stand.dg, dgs: tabelDgs(r.stand.dg) }) : b;
                 uit = { u: u, b: b };
+                if (r.invoer.partner) {
+                    uit.werkelijk = Q.bereken(r.invoer, { partner: 'werkelijk' }).kapitaal;
+                    uit.oudeWijze = Q.bereken(r.invoer, { partner: 'werkelijk', partnerNa: Q.PARTNER_NIEUW }).kapitaal;
+                }
             }
             catch (e) {
                 uit = null;
@@ -6062,7 +6072,7 @@ var InvaarSlaper = (function () {
         var res = rekenVoor(r);
         if (!res || !isFinite(res.u.kapitaal) || !(res.u.kapitaal > 0))
             return { melding: 'De calculator kan met deze invoer niet rekenen.' };
-        return { r: r, u: res.u, b: res.b, p: pensioenGetallen(r, res) };
+        return { r: r, u: res.u, b: res.b, p: pensioenGetallen(r, res), werkelijk: res.werkelijk, oudeWijze: res.oudeWijze };
     }
     function leeftijdNu() { return Q.regeling({ dienst: dienstUitInvoer(), aowc: 0 }).pensioenleeftijd; }
     var BRON = { gekozen: 'door u gekozen', brief: 'uit uw brief', aangenomen: 'aangenomen' };
@@ -6310,7 +6320,7 @@ var InvaarSlaper = (function () {
             (r.invoer.aowc > 0 && !(u.oud > r.invoer.pensioen) ? 'De AOW-compensatie gaat pas op uw ' + u.aowcLeeftijd + 'e in en telt in deze ' +
                 'vergelijking niet mee; in het startkapitaal zit zij wel. ' : '') +
             'De prijs van een pensioen op uw ' + PL + 'e is berekend met de rente van ' + datumNl(u.stand) +
-            (r.invoer.partner ? ', met een partnerpensioen van ' + getal(Q.PARTNER_NA * 100, 0) + '%' : '') + '. Het rendement is de risicovrije rente (' +
+            (r.invoer.partner ? ', met een partnerpensioen van ' + getal(Q.PARTNER_NIEUW * 100, 0) + '%' : '') + '. Het rendement is de risicovrije rente (' +
             esc(getal(u.rente * 100, 2)) + '%) plus het overrendement. Prijsstijging: ' +
             esc(pct1(p.prijsstijging * 100)) + ' per jaar, ' + BRON[p.bron] + '.</p></div>';
     }
@@ -6391,7 +6401,9 @@ var InvaarSlaper = (function () {
             u.regeling.opmerkingen.indexOf('LEEFTIJD_65') >= 0 ? ' (uit dienst van ' + Q.JAAR_REGLEMENT_V + ' tot en met ' + (Q.JAAR_OMZETTING - 1) + ')' : '')) +
             regel('RTS van DNB, ' + datumNl(u.stand) + ' (voor u equivalent)', getal(u.rente * 100, 3) + '%');
         if (i.partner) {
-            uitgang += regel('Partnerpensioen na de pensioendatum', getal(Q.PARTNER_NA * 100, 0) + '% van het pensioen') +
+            uitgang += regel('Partner in de berekening', 'aangenomen: een vrouw, ' + Q.PARTNER_VERSCHIL + ' jaar jonger dan u') +
+                regel('Partnerpensioen in de huidige regeling', 'het opgebouwde bedrag uit uw brief, ook na uw pensioendatum') +
+                regel('Partnerpensioen in de prijs van het nieuwe pensioen', getal(Q.PARTNER_NIEUW * 100, 0) + '% van het pensioen') +
                 regel('AOW-leeftijd van de partner', aowJaren + ' jaar' + (aowMaanden ? ' en ' + aowMaanden + (aowMaanden === 1 ? ' maand' : ' maanden') : ''));
         }
         if (i.aowc > 0 || (i.partner && i.partner.vanafAow > 0))
@@ -6438,6 +6450,10 @@ var InvaarSlaper = (function () {
         regels.push('BEREKEND bij een dekkingsgraad van ' + pct1(b.dg * 100) + ' en de RTS van ' + Q.STAND);
         regels.push('Startkapitaal | ' + keer(b.kapitaal));
         regels.push('Brief ten opzichte van berekend | ' + (r.brief > 0 ? pctTeken((r.brief / b.kapitaal - 1) * 100, 2) : 'niet ingevuld'));
+        if (i.partner && r.brief > 0 && t.werkelijk > 0) {
+            regels.push('Brief ten opzichte van berekend met de werkelijke partner | ' + pctTeken((r.brief / t.werkelijk - 1) * 100, 2));
+            regels.push('Brief ten opzichte van de rekenwijze tot 0.3.3 | ' + pctTeken((r.brief / t.oudeWijze - 1) * 100, 2));
+        }
         regels.push('Waarde van het oude pensioen | ' + getal(b.waardeOud / b.kapitaal * 100, 2) + '% van het berekende kapitaal');
         regels.push('Extra verhoging AOW-compensatie | ' + getal(b.aowExtra / b.kapitaal * 100, 2) + '% van het berekende kapitaal');
         regels.push('Deel van de buffer | ' + getal(b.buffer / b.kapitaal * 100, 2) + '% van het berekende kapitaal');
@@ -6469,7 +6485,9 @@ var InvaarSlaper = (function () {
         regels.push('Rekenrente bij deze RTS | ' + getal(b.rente * 100, 3) + '%');
         regels.push('Pensioenleeftijd | ' + PL + ' jaar' + (PL === Q.PENSIOENLEEFTIJD_IV ? ' (uit dienst voor ' + Q.JAAR_REGLEMENT_V + ')' :
             PL === Q.PENSIOENLEEFTIJD_OUD ? ' (uit dienst van ' + Q.JAAR_REGLEMENT_V + ' tot en met ' + (Q.JAAR_OMZETTING - 1) + ')' : ''));
-        regels.push('Partnerpensioen na de pensioendatum | ' + getal(Q.PARTNER_NA * 100, 0) + '% van het pensioen');
+        regels.push('Partner in de berekening | aangenomen: vrouw, ' + Q.PARTNER_VERSCHIL + ' jaar jonger');
+        regels.push('Partnerpensioen na de pensioendatum | het opgebouwde bedrag');
+        regels.push('Partnerpensioen in de prijs van het nieuwe pensioen | ' + getal(Q.PARTNER_NIEUW * 100, 0) + '% van het pensioen');
         regels.push('AOW-leeftijd van de partner | ' + getal(Q.AOW_PARTNER, 2) + ' jaar');
         regels.push('Extra verhoging AOW-compensatie | ' + getal(Q.EXTRA_AOWC * 100, 1) + '% per jaar');
         return regels.join('\r\n');
@@ -6546,7 +6564,10 @@ var InvaarSlaper = (function () {
         if (v.partner === 'ja') {
             h += '<div class="vervolg">' +
                 maandJaar('in-p', 'Geboortemaand en -jaar van uw partner', 'pm', 'pj', OUDSTE_JAAR_PARTNER, JONGSTE_JAAR_PARTNER) +
-                keuze('in-pgeslacht', 'pg', 'Geslacht van uw partner', [['M', 'Man'], ['V', 'Vrouw']]) + '</div>';
+                keuze('in-pgeslacht', 'pg', 'Geslacht van uw partner', [['M', 'Man'], ['V', 'Vrouw']]) +
+                '<p class="hint" id="in-p-waar">De calculator rekent met een aangenomen partner: een vrouw die ' + Q.PARTNER_VERSCHIL +
+                ' jaar jonger is dan u (zie Uitleg). Wat u hier invult, verandert de uitkomst niet. Het gaat alleen mee in het bericht als u ' +
+                'uw uitkomst deelt.</p></div>';
         }
         return h;
     }
@@ -6658,10 +6679,13 @@ var InvaarSlaper = (function () {
                 'meestal is de dekkingsgraad dan hoger. Vul daarom de twee van dezelfde datum in.',
             'Waar de berekening van het kapitaal van uitgaat. Uw pensioen en uw AOW-compensatie gaan in op uw pensioenleeftijd. Overlijdt u ' +
                 'voor die tijd, dan krijgt uw partner het opgebouwde partnerpensioen; het tijdelijke deel loopt tot uw partner ' +
-                aowLeeftijd + ' is. Overlijdt u daarna, dan is het partnerpensioen ' + getal(Q.PARTNER_NA * 100, 0) + '% van uw ' +
-                'pensioen. De AOW-compensatie krijgt een extra verhoging van ' + getal(Q.EXTRA_AOWC * 100, 1) + '% per jaar. Het tijdelijke ' +
+                aowLeeftijd + ' is. Overlijdt u daarna, dan rekent de calculator met hetzelfde opgebouwde partnerpensioen. De AOW-compensatie krijgt een extra verhoging van ' + getal(Q.EXTRA_AOWC * 100, 1) + '% per jaar. Het tijdelijke ' +
                 'partnerpensioen vanaf de AOW-leeftijd rekent de calculator als AOW-compensatie voor uw partner: het loopt levenslang en krijgt ' +
                 'dezelfde extra verhoging. De brief noemt het niet zo.',
+            'Uw partner in de berekening. De calculator rekent niet met uw eigen partner, maar met een aangenomen partner: een vrouw die ' +
+                Q.PARTNER_VERSCHIL + ' jaar jonger is dan u. Dat is voor iedereen hetzelfde. Zo passen de berekening en de brieven die zijn ' +
+                'nagerekend het best bij elkaar; een bron van ' + K.CONFIG.shortLabel + ' is er niet voor. De geboortemaand en het geslacht van ' +
+                'uw partner veranderen de uitkomst daarom niet. Zij gaan alleen mee in het bericht als u uw uitkomst deelt.',
             'De risicovrije rente. Pensioenfondsen rekenen met de risicovrije rente. Die komt uit de rentetermijnstructuur (RTS) van ' +
                 'De Nederlandsche Bank (DNB). De RTS geeft voor elke looptijd een rente. De calculator rekent die om naar \u00e9\u00e9n rente, ' +
                 'die voor uw betalingen dezelfde waarde geeft als de RTS: voor u equivalent. Zij verschilt daarom per persoon en per datum. ' +
@@ -6672,7 +6696,7 @@ var InvaarSlaper = (function () {
                 'overrendement: wat het kapitaal per jaar meer of minder doet dan de risicovrije rente. Bij 0% verdient het kapitaal precies de ' +
                 'risicovrije rente; het nieuwe pensioen is dan het oude pensioen met uw deel van de buffer erbij, zonder winst of verlies op beleggen. ' +
                 'In het overrendement zit alles wat het kapitaal doet groeien of krimpen. De prijs berekent de calculator met de risicovrije rente van nu, de ' +
-                'levensverwachting van het fonds' + ' en een partnerpensioen van ' + getal(Q.PARTNER_NA * 100, 0) + '%. Is de rente over een ' +
+                'levensverwachting van het fonds' + ' en een partnerpensioen van ' + getal(Q.PARTNER_NIEUW * 100, 0) + '%. Is de rente over een ' +
                 'aantal jaren lager dan nu, dan is een pensioen duurder en valt het lager uit; is zij hoger, dan valt het hoger uit.',
             'De grafiek. Tot uw pensioendatum wordt er niets uitbetaald. De twee lijnen laten daarom per jaar zien op welk ' +
                 'pensioen op uw pensioendatum u dan staat, in euro\u2019s van dan. De lijn \u2018oud\u2019 is uw opgebouwde pensioen, ' +
